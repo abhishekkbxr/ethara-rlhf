@@ -1,0 +1,857 @@
+{% extends 'base.html' %}
+
+{% block title %}Keyword Manager{% endblock %}
+
+{% block extra_css %}
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-datepicker@1.9.0/dist/css/bootstrap-datepicker.min.css" rel="stylesheet">
+<style>
+  .keyword-table th {
+    vertical-align: middle;
+  }
+  .filter-section {
+    background-color: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 0.75rem;
+    padding: 15px;
+    margin-bottom: 20px;
+  }
+  .btn-upload {
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-upload input[type=file] {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .loading-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 9999;
+  }
+  .loading-spinner {
+    width: 3rem;
+    height: 3rem;
+  }
+  .run-success {
+    background-color: rgba(25, 135, 84, 0.1) !important;
+  }
+  .row-spinner {
+    width: 1.2rem;
+    height: 1.2rem;
+    margin-right: 0.5rem;
+    display: none;
+  }
+  .searching .row-spinner {
+    display: inline-block;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2><i class="fas fa-tags me-2"></i> Keyword Manager</h2>
+  <div>
+    <a href="{% url 'core:system_settings' %}" class="btn btn-primary me-2">
+      <i class="fas fa-cog me-1"></i> Settings
+    </a>
+    <button type="button" class="btn btn-primary" id="uploadCsvBtn">
+      <i class="fas fa-file-upload me-1"></i> Upload CSV
+    </button>
+  </div>
+</div>
+
+<!-- Hidden file input for CSV upload -->
+<input type="file" id="csvUpload" accept=".csv" style="display: none;">
+
+<!-- Filters Section -->
+<div class="filter-section">
+  <form id="filterForm" method="GET" action="{% url 'core:keyword_manager' %}">
+    <div class="row g-3">
+      <div class="col-md">
+        <label for="lastRunFilter" class="form-label">Last Run</label>
+        <select id="lastRunFilter" name="last_run" class="form-select">
+          <option value="" {% if filters.last_run == '' %}selected{% endif %}>All</option>
+          <option value="today" {% if filters.last_run == 'today' %}selected{% endif %}>Today</option>
+          <option value="yesterday" {% if filters.last_run == 'yesterday' %}selected{% endif %}>Yesterday</option>
+          <option value="this_week" {% if filters.last_run == 'this_week' %}selected{% endif %}>This Week</option>
+          <option value="custom" {% if filters.last_run == 'custom' %}selected{% endif %}>Custom Range</option>
+        </select>
+      </div>
+      <div class="col-md-2 {% if filters.last_run != 'custom' %}d-none{% endif %}" id="dateRangeContainer">
+        <label class="form-label">Custom Date Range</label>
+        <div class="input-group">
+          <input type="text" class="form-control" id="startDate" name="start_date" placeholder="Start Date" value="{{ filters.start_date }}">
+          <span class="input-group-text">to</span>
+          <input type="text" class="form-control" id="endDate" name="end_date" placeholder="End Date" value="{{ filters.end_date }}">
+        </div>
+      </div>
+      <div class="col-md">
+        <label for="uploadedAtFilter" class="form-label">Uploaded At</label>
+        <select id="uploadedAtFilter" name="uploaded_at" class="form-select">
+          <option value="" {% if filters.uploaded_at == '' %}selected{% endif %}>All</option>
+          <option value="today" {% if filters.uploaded_at == 'today' %}selected{% endif %}>Today</option>
+          <option value="yesterday" {% if filters.uploaded_at == 'yesterday' %}selected{% endif %}>Yesterday</option>
+          <option value="this_week" {% if filters.uploaded_at == 'this_week' %}selected{% endif %}>This Week</option>
+          <option value="custom" {% if filters.uploaded_at == 'custom' %}selected{% endif %}>Custom Range</option>
+        </select>
+      </div>
+      <div class="col-md-2 {% if filters.uploaded_at != 'custom' %}d-none{% endif %}" id="uploadDateRangeContainer">
+        <label class="form-label">Custom Upload Range</label>
+        <div class="input-group">
+          <input type="text" class="form-control" id="uploadStartDate" name="upload_start_date" placeholder="Start Date" value="{{ filters.upload_start_date }}">
+          <span class="input-group-text">to</span>
+          <input type="text" class="form-control" id="uploadEndDate" name="upload_end_date" placeholder="End Date" value="{{ filters.upload_end_date }}">
+        </div>
+      </div>
+      <div class="col-md">
+        <label for="statusFilter" class="form-label">Status</label>
+        <select id="statusFilter" name="status" class="form-select">
+          <option value="" {% if filters.status == '' %}selected{% endif %}>All</option>
+          <option value="active" {% if filters.status == 'active' %}selected{% endif %}>Active</option>
+          <option value="inactive" {% if filters.status == 'inactive' %}selected{% endif %}>Inactive</option>
+          <option value="scheduled" {% if filters.status == 'scheduled' %}selected{% endif %}>Scheduled</option>
+        </select>
+      </div>
+      <div class="col-md">
+        <label for="processingFilter" class="form-label">Processing</label>
+        <select id="processingFilter" name="processing_status" class="form-select">
+          <option value="" {% if filters.processing_status == '' %}selected{% endif %}>All</option>
+          <option value="error" {% if filters.processing_status == 'error' %}selected{% endif %}>Error</option>
+          <option value="skipped" {% if filters.processing_status == 'skipped' %}selected{% endif %}>Settings Not Configured</option>
+          <option value="completed" {% if filters.processing_status == 'completed' %}selected{% endif %}>Completed</option>
+          <option value="pending" {% if filters.processing_status == 'pending' %}selected{% endif %}>Pending</option>
+          <option value="running" {% if filters.processing_status == 'running' %}selected{% endif %}>Running</option>
+        </select>
+      </div>
+      <!-- Usecase Filter -->
+      <div class="col-md">
+        <label for="usecaseFilter" class="form-label">Usecase</label>
+        <select id="usecaseFilter" name="use_case" class="form-select">
+          <option value="" {% if filters.use_case == '' %}selected{% endif %}>All</option>
+          {% for uc_string in use_cases %}
+          <option value="{{ uc_string }}" {% if filters.use_case == uc_string %}selected{% endif %}>{{ uc_string }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <!-- Keyword Group Filter -->
+      <div class="col-md">
+        <label for="keywordGroupFilter" class="form-label">Keyword Group</label>
+        <select id="keywordGroupFilter" name="keyword_group" class="form-select">
+          <option value="" {% if filters.keyword_group == '' %}selected{% endif %}>All </option>
+          {% for group in keyword_groups %}
+          <option value="{{ group.id }}" {% if filters.keyword_group == group.id|stringformat:"s" %}selected{% endif %}>{{ group.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="col-md">
+        <label for="languageFilter" class="form-label">Language</label>
+        <select id="languageFilter" name="language" class="form-select">
+          <option value="" {% if filters.language == '' %}selected{% endif %}>All</option>
+          {% for lang_code, lang_name in languages %}
+            <option value="{{ lang_code }}" {% if filters.language == lang_code %}selected{% endif %}>{{ lang_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md">
+        <label for="platformFilter" class="form-label">Platform</label>
+        <select id="platformFilter" name="platform" class="form-select">
+          <option value="" {% if filters.platform == '' %}selected{% endif %}>All</option>
+          <option value="youtube" {% if filters.platform == 'youtube' %}selected{% endif %}>YouTube</option>
+          <option value="tiktok" {% if filters.platform == 'tiktok' %}selected{% endif %}>TikTok</option>
+        </select>
+      </div>
+      <div class="col-md-auto d-flex align-items-end">
+        <button type="submit" class="btn btn-outline-primary">
+          <i class="fas fa-filter me-1"></i> Filter
+        </button>
+      </div>
+      <div class="col-md-auto d-flex align-items-end">
+        <a href="{% url 'core:keyword_manager' %}" class="btn btn-outline-secondary">
+          <i class="fas fa-times me-1"></i> Reset
+        </a>
+      </div>
+      {% comment %} <div class="col-md-auto d-flex align-items-end">
+        <button type="button" id="searchButton" class="btn btn-primary">
+          <i class="fas fa-search me-1"></i> Search
+        </button>
+      </div> {% endcomment %}
+    </div>
+  </form>
+</div>
+
+<!-- Keywords Table -->
+<div class="mb-2">
+  Showing {{ keywords.start_index }} to {{ keywords.end_index }} of {{ keywords.paginator.count }} keywords
+</div>
+
+<div class="table-responsive">
+  <table class="table table-hover table-striped align-middle keyword-table">
+    <thead>
+      <tr>
+        <th scope="col" style="width: 15%;">Use Case</th>
+        <th scope="col" style="width: 15%;">Keyword Group</th>
+        <th scope="col" style="width: 25%;">Keyword</th>
+        <th scope="col" style="width: 15%;">Status / Processing</th>
+        <th scope="col" style="width: 15%;">Last Run</th>
+        <th scope="col" style="width: 5%;">Lang</th>
+        <th scope="col" style="width: 5%;">Platform</th>
+        <th scope="col" style="width: 10%;">Actions</th>
+      </tr>
+    </thead>
+    <tbody id="keywordsTableBody">
+      {% for keyword in keywords %}
+      <tr data-keyword-id="{{ keyword.id }}" class="{% if keyword.processing_status == 'error' %}table-danger{% elif keyword.processing_status == 'skipped' %}table-warning{% elif keyword.processing_status == 'running' %}table-info{% elif keyword.last_run and keyword.last_run > now|add:"-1 day" %}run-success{% endif %}">
+        <td>{{ keyword.use_case|default:'-' }}</td>
+        <td>{{ keyword.group.name|default:'-' }}</td>
+        <td>
+          {{ keyword.phrase }}
+          {% if keyword.processing_status == 'error' or keyword.processing_status == 'skipped' %}
+            <small class="d-block text-muted" title="{{ keyword.error_message }}">
+              <i class="fas fa-exclamation-triangle text-danger me-1"></i>
+              {{ keyword.error_message|truncatechars:50 }}
+              {% if keyword.last_error_at %}({{ keyword.last_error_at|timesince }} ago){% endif %}
+            </small>
+          {% endif %}
+        </td>
+        <td>
+          <div class="d-flex align-items-center">
+            {% if keyword.is_processing %}
+            <div class="spinner-border spinner-border-sm text-primary me-2" role="status">
+              <span class="visually-hidden">Processing...</span>
+            </div>
+            {% endif %}
+            <span class="badge {% if keyword.status == 'active' %}bg-success{% elif keyword.status == 'inactive' %}bg-secondary{% else %}bg-warning{% endif %} me-1" title="Keyword Status">
+              {{ keyword.status|title }}
+            </span>
+            <span class="badge {% if keyword.processing_status == 'completed' %}bg-success{% elif keyword.processing_status == 'running' %}bg-info{% elif keyword.processing_status == 'error' %}bg-danger{% elif keyword.processing_status == 'skipped' %}bg-warning{% else %}bg-secondary{% endif %}" title="Last Auto-Run Status: {{ keyword.get_processing_status_display }}">
+              {{ keyword.processing_status|title }}
+            </span>
+          </div>
+        </td>
+        <td class="last-run-cell" title="Last successful auto-run completion time">
+          {% if keyword.last_run %}
+            {{ keyword.last_run|date:"M d, Y" }} <small class="text-muted">{{ keyword.last_run|date:"H:i" }}</small>
+          {% else %}
+            Never
+          {% endif %}
+        </td>
+        <td>
+            <span class="badge bg-secondary">{{ keyword.language|upper }}</span>
+        </td>
+        <td>
+          <span class="badge {% if keyword.platform == 'youtube' %}bg-danger text-white{% elif keyword.platform == 'tiktok' %}bg-dark text-white{% else %}bg-info text-white{% endif %}">{{ keyword.platform|upper }}</span>
+        </td>
+        <td>
+          <button type="button" class="btn btn-sm btn-outline-secondary edit-keyword" data-keyword-id="{{ keyword.id }}" title="Edit Keyword Settings">
+            <i class="fas fa-edit"></i>
+          </button>
+        </td>
+      </tr>
+      {% empty %}
+      <tr>
+        <td colspan="8" class="text-center fst-italic text-muted">No keywords found matching the current filters.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Pagination -->
+<div class="d-flex justify-content-end align-items-center">
+  <nav>
+    <ul class="pagination">
+      {% if keywords.has_previous %}
+      <li class="page-item">
+        <a class="page-link" href="?page=1{% for key, value in filters.items %}{% if value %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&laquo; First</a>
+      </li>
+      <li class="page-item">
+        <a class="page-link" href="?page={{ keywords.previous_page_number }}{% for key, value in filters.items %}{% if value %}&{{ key }}={{ value }}{% endif %}{% endfor %}">Previous</a>
+      </li>
+      {% endif %}
+      
+      {% for i in keywords.paginator.page_range %}
+        {% if keywords.number == i %}
+          <li class="page-item active">
+            <span class="page-link">{{ i }}</span>
+          </li>
+        {% elif i > keywords.number|add:"-3" and i < keywords.number|add:"3" %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ i }}{% for key, value in filters.items %}{% if value %}&{{ key }}={{ value }}{% endif %}{% endfor %}">{{ i }}</a>
+          </li>
+        {% endif %}
+      {% endfor %}
+      
+      {% if keywords.has_next %}
+      <li class="page-item">
+        <a class="page-link" href="?page={{ keywords.next_page_number }}{% for key, value in filters.items %}{% if value %}&{{ key }}={{ value }}{% endif %}{% endfor %}">Next</a>
+      </li>
+      <li class="page-item">
+        <a class="page-link" href="?page={{ keywords.paginator.num_pages }}{% for key, value in filters.items %}{% if value %}&{{ key }}={{ value }}{% endif %}{% endfor %}">Last &raquo;</a>
+      </li>
+      {% endif %}
+    </ul>
+  </nav>
+</div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay d-none" id="loadingOverlay">
+  <div class="spinner-border text-light loading-spinner" role="status">
+    <span class="visually-hidden">Loading...</span>
+  </div>
+</div>
+
+<!-- CSV Upload Modal -->
+<div class="modal fade" id="csvUploadModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Upload Keywords CSV</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <p>Upload a CSV file with the following columns:</p>
+          <ul>
+            <li><strong>Usecase</strong> - The use case for the keyword</li>
+            <li><strong>Keyword Group</strong> - Name of the keyword group</li>
+            <li><strong>Keyword</strong> - The search keyword phrase</li>
+            <li><strong>Platform</strong> - Platform to search on (optional, defaults to YouTube)</li>
+          </ul>
+          <p>Note: Existing keywords will be updated if found with the same keyword phrase and group.</p>
+        </div>
+        <div class="mb-3">
+          <label for="csvFileUpload" class="form-label">Select CSV File</label>
+          <input type="file" class="form-control" id="csvFileUpload" accept=".csv">
+        </div>
+        <div id="csvPreview" class="d-none">
+          <h6>Preview:</h6>
+          <div class="table-responsive">
+            <table class="table table-sm">
+              <thead id="csvPreviewHeader"></thead>
+              <tbody id="csvPreviewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmUpload">Upload Keywords</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Keyword Edit Modal -->
+<div class="modal fade" id="keywordEditModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Edit Keyword</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="keywordEditForm">
+          <input type="hidden" id="editKeywordId">
+          
+          <div class="mb-3">
+            <label for="editUseCase" class="form-label">Use Case</label>
+            <input type="text" class="form-control" id="editUseCase">
+          </div>
+          
+          <div class="mb-3">
+            <label for="editKeywordGroup" class="form-label">Keyword Group</label>
+            <select id="editKeywordGroup" class="form-select">
+              <option value="">-- None --</option>
+              {% for group in keyword_groups %}
+                <option value="{{ group.id }}">{{ group.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          
+          <div class="mb-3">
+            <label for="editKeywordPhrase" class="form-label">Keyword</label>
+            <input type="text" class="form-control" id="editKeywordPhrase" required>
+          </div>
+          
+          <div class="mb-3">
+            <label for="editStatus" class="form-label">Status</label>
+            <select id="editStatus" class="form-select">
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+          
+          <div class="mb-3">
+            <label for="editLanguage" class="form-label">Language</label>
+            <select id="editLanguage" class="form-select">
+              {% for lang_code, lang_name in languages %}
+                <option value="{{ lang_code }}">{{ lang_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          
+          <div class="mb-3">
+            <label for="editPlatform" class="form-label">Platform</label>
+            <select id="editPlatform" class="form-select">
+              <option value="youtube">YouTube</option>
+              <option value="tiktok">TikTok</option>
+            </select>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger me-auto" id="deleteKeyword">Delete</button>
+        <button type="button" class="btn btn-primary" id="saveKeyword">Save Changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/bootstrap-datepicker@1.9.0/dist/js/bootstrap-datepicker.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.3.0/papaparse.min.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+  $(document).ready(function() {
+    // Date picker initialization
+    $('#startDate, #endDate, #uploadStartDate, #uploadEndDate').datepicker({
+      format: 'yyyy-mm-dd',
+      autoclose: true
+    });
+    
+    // Show/hide custom date range based on filter selection
+    $('#lastRunFilter').change(function() {
+      if ($(this).val() === 'custom') {
+        $('#dateRangeContainer').removeClass('d-none');
+      } else {
+        $('#dateRangeContainer').addClass('d-none');
+      }
+    });
+    
+    // Show/hide custom upload date range based on filter selection
+    $('#uploadedAtFilter').change(function() {
+      if ($(this).val() === 'custom') {
+        $('#uploadDateRangeContainer').removeClass('d-none');
+      } else {
+        $('#uploadDateRangeContainer').addClass('d-none');
+      }
+    });
+    
+    // Search filtered keywords
+    $('#searchButton').click(function() {
+      const keywordIds = [];
+      $('#keywordsTableBody tr').each(function() {
+        const keywordId = $(this).data('keyword-id');
+        if (keywordId) {
+          keywordIds.push(keywordId);
+        }
+      });
+      
+      // List of filter input/select IDs
+      const filterFields = [
+        '#lastRunFilter', '#startDate', '#endDate',
+        '#uploadedAtFilter', '#uploadStartDate', '#uploadEndDate',
+        '#statusFilter', '#processingFilter', '#languageFilter'
+      ];
+      let filterApplied = false;
+      filterFields.forEach(function(selector) {
+        const val = $(selector).val();
+        if (val && val !== '') {
+          filterApplied = true;
+        }
+      });
+
+      if (!filterApplied && keywordIds.length > 10) {
+        // No filters: only run first 10 keywords
+        keywordIds.length = 10;
+        alert('No filters applied. Only the first 10 keywords will be run.');
+      }
+      
+      if (keywordIds.length === 0) {
+        alert('No keywords found to search');
+        return;
+      }
+      
+      // Show loading overlay before starting search
+      showLoading();
+      
+      // Execute search for each keyword sequentially
+      searchKeywordsSequentially(keywordIds, 0);
+    });
+    
+    // Helper function to run a single keyword
+    function runKeyword(keywordId, callback) {
+      $.ajax({
+        url: `/keywords/${keywordId}/run/`,
+        type: 'POST',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+          if (callback) callback(true, response.last_run);
+        },
+        error: function(xhr) {
+          let errorMessage = 'An error occurred while processing your request';
+          try {
+            const response = JSON.parse(xhr.responseText);
+            if (response.error) {
+              errorMessage = response.error;
+            }
+          } catch (e) {
+            // If parsing failed, use the generic message
+          }
+          
+          if (callback) callback(false, null, errorMessage);
+          alert('Error: ' + errorMessage);
+        }
+      });
+    }
+    
+    // Function to process keywords sequentially
+    function searchKeywordsSequentially(keywordIds, index = 0) {
+      if (index >= keywordIds.length) {
+        // All keywords have been processed
+        hideLoading();
+        return;
+      }
+      
+      const keywordId = keywordIds[index];
+      const row = $(`tr[data-keyword-id="${keywordId}"]`);
+      
+      // Show spinner for this row
+      row.addClass('searching');
+      
+      $.ajax({
+        url: `/keywords/${keywordId}/run/`,
+        type: 'POST',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+          // 1. Update THIS row's UI FIRST
+          row.removeClass('searching').addClass('run-success');
+          if (response.last_run) {
+            row.find('.last-run-cell').text(response.last_run);
+          }
+
+          // 2. Check if this was the last keyword
+          if (index === keywordIds.length - 1) {
+            // 3. If last, hide global loader NOW
+            hideLoading();
+          } else {
+            // 4. If not last, schedule the NEXT one
+            setTimeout(function() {
+              searchKeywordsSequentially(keywordIds, index + 1);
+            }, 500);
+          }
+        },
+        error: function(xhr) {
+          // 1. Update THIS row's UI FIRST (remove spinner)
+          row.removeClass('searching');
+
+          let errorMessage = 'An error occurred while processing your request';
+          try {
+            const response = JSON.parse(xhr.responseText);
+            if (response.error) {
+              errorMessage = response.error;
+            }
+          } catch (e) {
+            // If parsing failed, use the generic message
+            errorMessage = xhr.responseText || errorMessage;
+          }
+          
+          console.error(`Error searching keyword ${keywordId}:`, errorMessage);
+          // Display error message later, after deciding next step
+
+          // Stop processing if it's an API key error
+          if (errorMessage.includes('No valid YouTube API key available')) {
+            hideLoading(); // Keep this for fatal errors
+            alert('Error: ' + errorMessage); // Show fatal error
+            return;
+          }
+
+          // 2. Check if this was the last keyword
+          if (index === keywordIds.length - 1) {
+            // 3. If last, hide global loader NOW (even on non-fatal error)
+            hideLoading();
+          } else {
+            // 4. If not last, schedule the NEXT one
+            setTimeout(function() {
+              searchKeywordsSequentially(keywordIds, index + 1);
+            }, 500);
+          }
+          // Display non-fatal error now
+          alert('Error processing keyword ' + keywordId + ': ' + errorMessage);
+        }
+      });
+    }
+    
+    // Handle individual run keyword button
+    $('.run-keyword').click(function() {
+      const keywordId = $(this).data('keyword-id');
+      const row = $(this).closest('tr');
+      
+      // Show spinner for this row
+      row.addClass('searching');
+      
+      runKeyword(keywordId, function(success, lastRun, errorMessage) {
+        // Remove searching class
+        row.removeClass('searching');
+        
+        if (success) {
+          row.addClass('run-success');
+          
+          // Update last run time with the date from the server
+          if (lastRun) {
+            row.find('.last-run-cell').text(lastRun);
+          }
+        }
+      });
+    });
+    
+    // CSV upload button
+    $('#uploadCsvBtn').click(function() {
+      $('#csvUpload').click();
+    });
+    
+    // Handle CSV file selection
+    $('#csvUpload').change(function() {
+      if (this.files.length) {
+        $('#csvFileUpload').prop('files', this.files);
+        new bootstrap.Modal(document.getElementById('csvUploadModal')).show();
+        
+        // Preview the CSV file
+        previewCSV(this.files[0]);
+      }
+    });
+    
+    // CSV file upload in the modal
+    $('#csvFileUpload').change(function() {
+      if (this.files.length) {
+        previewCSV(this.files[0]);
+      }
+    });
+    
+    // Confirm CSV upload
+    $('#confirmUpload').click(function() {
+      const fileInput = document.getElementById('csvFileUpload');
+      if (!fileInput.files.length) {
+        alert('Please select a CSV file');
+        return;
+      }
+      
+      showLoading();
+      
+      const formData = new FormData();
+      formData.append('csv_file', fileInput.files[0]);
+      
+      $.ajax({
+        url: '{% url "core:upload_keywords_csv" %}',
+        type: 'POST',
+        data: formData,
+        processData: false,
+        contentType: false,
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+          hideLoading();
+          $('#csvUploadModal').modal('hide');
+          alert(response.message);
+          location.reload();
+        },
+        error: function(xhr) {
+          hideLoading();
+          alert('Error: ' + xhr.responseText);
+        }
+      });
+    });
+    
+    // Edit keyword button
+    $('.edit-keyword').click(function() {
+      const keywordId = $(this).data('keyword-id');
+      
+      showLoading();
+      
+      // Fetch keyword details
+      $.ajax({
+        url: `/keywords/${keywordId}/details/`,
+        type: 'GET',
+        success: function(keyword) {
+          hideLoading();
+          $('#editKeywordId').val(keyword.id);
+          $('#editUseCase').val(keyword.use_case || '');
+          $('#editKeywordGroup').val(keyword.group_id || '');
+          $('#editKeywordPhrase').val(keyword.phrase);
+          $('#editStatus').val(keyword.status);
+          $('#editLanguage').val(keyword.language);
+          $('#editPlatform').val(keyword.platform || 'youtube');
+          
+          new bootstrap.Modal(document.getElementById('keywordEditModal')).show();
+        },
+        error: function(xhr) {
+          hideLoading();
+          alert('Error loading keyword details');
+        }
+      });
+    });
+    
+    // Save keyword changes
+    $('#saveKeyword').click(function() {
+      const keywordId = $('#editKeywordId').val();
+      
+      const data = {
+        use_case: $('#editUseCase').val(),
+        group_id: $('#editKeywordGroup').val() || null,
+        phrase: $('#editKeywordPhrase').val(),
+        status: $('#editStatus').val(),
+        language: $('#editLanguage').val(),
+        platform: $('#editPlatform').val()
+      };
+      
+      showLoading();
+      
+      $.ajax({
+        url: `/keywords/${keywordId}/update/`,
+        type: 'POST',
+        data: JSON.stringify(data),
+        contentType: 'application/json',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+          hideLoading();
+          $('#keywordEditModal').modal('hide');
+          location.reload();
+        },
+        error: function(xhr) {
+          hideLoading();
+          alert('Error: ' + xhr.responseText);
+        }
+      });
+    });
+    
+    // Delete keyword
+    $('#deleteKeyword').click(function() {
+      if (!confirm('Are you sure you want to delete this keyword?')) {
+        return;
+      }
+      
+      const keywordId = $('#editKeywordId').val();
+      
+      showLoading();
+      
+      $.ajax({
+        url: `/keywords/${keywordId}/delete/`,
+        type: 'POST',
+        headers: {
+          'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+          hideLoading();
+          $('#keywordEditModal').modal('hide');
+          location.reload();
+        },
+        error: function(xhr) {
+          hideLoading();
+          alert('Error: ' + xhr.responseText);
+        }
+      });
+    });
+    
+    // Preview CSV file
+    function previewCSV(file) {
+      Papa.parse(file, {
+        header: true,
+        preview: 5,
+        complete: function(results) {
+          if (results.data && results.data.length) {
+            const headerRow = Object.keys(results.data[0]);
+            
+            // Check if required columns exist
+            const requiredColumns = ['Usecase', 'Keyword Group', 'Keyword'];
+            const optionalColumns = ['Language', 'Status', 'Regions', 'Max Results', 'Days Before', 'Platform'];
+            const hasRequiredColumns = requiredColumns.every(col => 
+              headerRow.includes(col) || headerRow.map(h => h.toLowerCase()).includes(col.toLowerCase())
+            );
+            
+            if (!hasRequiredColumns) {
+              alert('CSV file must include the columns: Usecase, Keyword Group, Keyword');
+              $('#csvPreview').addClass('d-none');
+              return;
+            }
+            
+            // Build preview header
+            let headerHtml = '<tr>';
+            headerRow.forEach(header => {
+              headerHtml += `<th>${header}</th>`;
+            });
+            headerHtml += '</tr>';
+            $('#csvPreviewHeader').html(headerHtml);
+            
+            // Build preview body
+            let bodyHtml = '';
+            results.data.forEach(row => {
+              if (Object.values(row).some(val => val)) { // Skip empty rows
+                bodyHtml += '<tr>';
+                headerRow.forEach(header => {
+                  bodyHtml += `<td>${row[header] || ''}</td>`;
+                });
+                bodyHtml += '</tr>';
+              }
+            });
+            $('#csvPreviewBody').html(bodyHtml);
+            
+            // Show preview
+            $('#csvPreview').removeClass('d-none');
+          }
+        }
+      });
+    }
+    
+    // Show loading overlay
+    function showLoading() {
+      $('#loadingOverlay').removeClass('d-none');
+    }
+    
+    // Hide loading overlay
+    function hideLoading() {
+      $('#loadingOverlay').addClass('d-none');
+    }
+    
+    // Get CSRF token from cookies
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, name.length + 1) === (name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
+    }
+  });
+</script>
+{% endblock %}

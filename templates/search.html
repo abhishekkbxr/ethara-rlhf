@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="container">
+  <div >
+    <h2 class="h2 mb-4">Search Channels</h2>
+
+    <!-- Display Django messages -->
+    {% if messages %}
+    <div class="messages mb-4">
+      {% for message in messages %}
+      <div class="alert {% if message.tags == 'error' %}alert-danger{% elif message.tags == 'success' %}alert-success{% elif message.tags == 'warning' %}alert-warning{% else %}alert-info{% endif %} alert-dismissible fade show" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <form
+      id="searchForm"
+      class="mb-4"
+      method="POST"
+      action="{% url 'core:search_results' %}"
+      {% if has_errors %}data-has-errors="true"{% endif %}
+    >
+      {% csrf_token %}
+
+      <!-- Row 1: Platform and Keyword -->
+      <div class="row g-3 mb-4">
+        <!-- Keywords -->
+        <div class="col-md-9">
+          <label for="keyword" class="form-label fw-semibold">Keywords</label>
+          <input
+            type="text"
+            id="keyword"
+            name="keyword"
+            class="form-control"
+            placeholder="Enter keywords (comma-separated, e.g. 'tech, gadgets, reviews')"
+            required
+          />
+          <small class="text-muted d-block mt-1">Separate multiple keywords with commas</small>
+          <div id="keywordPreview" class="mt-2 d-none">
+            <small>Keywords to search:</small>
+            <div class="keyword-tags d-flex flex-wrap gap-1 mt-1"></div>
+          </div>
+        </div>
+        
+        <!-- Platform Selection -->
+        <div class="col-md-3">
+          <label for="platform" class="form-label fw-semibold">Platform</label>
+          <select id="platform" name="platform" class="form-select">
+            <option value="youtube" selected>YouTube</option>
+            <option value="tiktok">TikTok</option>
+          </select>
+          <small class="text-muted d-block mt-1">Select the platform to search</small>
+        </div>
+      </div>
+
+      <!-- Row 2: All filters in one row -->
+      <div class="row g-3">
+        <!-- Language -->
+        <div class="col-md-3">
+          <label for="language" class="form-label fw-semibold">Language</label>
+          <select id="language" name="language" class="form-select">
+            <option value="">All Languages</option>
+            <option value="en">English</option>
+            <option value="de">German</option>
+            <option value="es">Spanish</option>
+            <option value="fr">French</option>
+            <option value="pt">Portuguese</option>
+            <option value="it">Italian</option>
+            <option value="nl">Dutch</option>
+            <option value="ar">Arabic</option>
+            <option value="ru">Russian</option>
+            <option value="ta">Tamil</option>
+            <option value="te">Telugu</option>
+            <option value="ml">Malayalam</option>
+            <option value="kn">Kannada</option>
+          </select>
+        </div>
+
+        <!-- Region -->
+        <div class="col-md-3">
+          <label for="region" class="form-label fw-semibold">Region</label>
+          <select id="region" name="region[]" multiple class="form-select">
+            <option value="">None</option>
+            <option value="US" selected>United States</option>
+            <option value="GB" selected>United Kingdom</option>
+            <option value="BR">Brazil</option>
+            <option value="MX">Mexico</option>
+            <option value="PH">Philippines</option>
+            <option value="DE">Germany</option>
+            <option value="FR">France</option>
+            <option value="IT">Italy</option>
+            <option value="ES">Spain</option>
+            <option value="CA">Canada</option>
+            <option value="AR">Argentina</option>
+            <option value="PT">Portugal</option>
+            <option value="CL">Chile</option>
+            <option value="CO">Colombia</option>
+            <option value="PE">Peru</option>
+            <option value="NL">Netherlands</option>
+            <option value="BE">Belgium</option>
+            <option value="PL">Poland</option>
+            <option value="SE">Sweden</option>
+            <option value="IN">India</option>
+          </select>
+          <small class="text-muted d-block mt-1">Hold Ctrl/Cmd to select multiple</small>
+        </div>
+
+        <!-- Max Results -->
+        <div class="col-md-3">
+          <label for="max_results" class="form-label fw-semibold">Max Results</label>
+          <input
+            type="number"
+            id="max_results"
+            name="max_results"
+            class="form-control"
+            value="50"
+            min="1"
+            max="500"
+          />
+        </div>
+
+        <!-- Days Before Published -->
+        <div class="col-md-3">
+          <label for="days_before" class="form-label fw-semibold">Days Before Published</label>
+          <select id="days_before" name="days_before" multiple class="form-select">
+            <option value="90" selected>90 days</option>
+            <option value="180" selected>180 days</option>
+            <option value="270">270 days</option>
+            <option value="360">360 days</option>
+          </select>
+          <small class="text-muted d-block mt-1">Hold Ctrl/Cmd to select multiple</small>
+        </div>
+      </div>
+
+      <!-- Submit -->
+      <div class="mt-4">
+        <button
+          type="submit"
+          id="searchButton"
+          class="btn btn-primary"
+          style="background: linear-gradient(45deg, #6a11cb, #2575fc)"
+        >
+          <i class="fas fa-search me-2"></i> Search
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  const languageRegions = {
+    en: [
+      { code: "", name: "None" },
+      { code: "US", name: "United States" },
+      { code: "CA", name: "Canada" },
+      { code: "GB", name: "United Kingdom" },
+      { code: "AU", name: "Australia" },
+    ],
+    es: [
+      { code: "", name: "None" },
+      { code: "MX", name: "Mexico" },
+      { code: "ES", name: "Spain" },
+      { code: "AR", name: "Argentina" },
+      { code: "CL", name: "Chile" },
+      { code: "CO", name: "Colombia" },
+      { code: "PE", name: "Peru" },
+      { code: "EC", name: "Ecuador" },
+      { code: "VE", name: "Venezuela" },
+    ],
+    fr: [
+      { code: "", name: "None" },
+      { code: "FR", name: "France" },
+      { code: "CA", name: "Canada - Quebec" },
+      { code: "BE", name: "Belgium" },
+      { code: "CH", name: "Switzerland" },
+    ],
+    de: [
+      { code: "", name: "None" },
+      { code: "DE", name: "Germany" },
+      { code: "AT", name: "Austria" },
+      { code: "CH", name: "Switzerland" },
+    ],
+    pt: [
+      { code: "", name: "None" },
+      { code: "BR", name: "Brazil" },
+      { code: "PT", name: "Portugal" },
+      { code: "AO", name: "Angola" },
+      { code: "MZ", name: "Mozambique" },
+    ],
+    ta: [
+      { code: "", name: "None" },
+      { code: "IN", name: "India" },
+    ],
+    te: [
+      { code: "", name: "None" },
+      { code: "IN", name: "India" },
+    ],
+    ml: [
+      { code: "", name: "None" },
+      { code: "IN", name: "India" },
+    ],
+    kn: [
+      { code: "", name: "None" },
+      { code: "IN", name: "India" },
+    ],
+  };
+
+  function updateRegionOptions() {
+    const languageSelect = document.getElementById("language");
+    const regionSelect = document.getElementById("region");
+    const selectedLanguage = languageSelect.value;
+
+    regionSelect.innerHTML = "";
+
+    const allRegions = [
+      { code: "", name: "None" },
+      { code: "US", name: "United States" },
+      { code: "GB", name: "United Kingdom" },
+      { code: "CA", name: "Canada" },
+      { code: "AU", name: "Australia" },
+      { code: "BR", name: "Brazil" },
+      { code: "MX", name: "Mexico" },
+      { code: "ES", name: "Spain" },
+      { code: "AR", name: "Argentina" },
+      { code: "CL", name: "Chile" },
+      { code: "CO", name: "Colombia" },
+      { code: "PE", name: "Peru" },
+      { code: "EC", name: "Ecuador" },
+      { code: "VE", name: "Venezuela" },
+      { code: "FR", name: "France" },
+      { code: "BE", name: "Belgium" },
+      { code: "CH", name: "Switzerland" },
+      { code: "DE", name: "Germany" },
+      { code: "AT", name: "Austria" },
+      { code: "PT", name: "Portugal" },
+      { code: "AO", name: "Angola" },
+      { code: "MZ", name: "Mozambique" },
+      { code: "IN", name: "India" },
+    ];
+
+    if (!selectedLanguage) {
+      allRegions.forEach((region) => {
+        const option = new Option(region.name, region.code);
+        regionSelect.add(option);
+      });
+      return;
+    }
+
+    const applicableRegions = languageRegions[selectedLanguage] || [];
+    const applicableRegionCodes = applicableRegions.map((r) => r.code);
+
+    applicableRegions.forEach((region) => {
+      const option = new Option(region.name, region.code);
+      option.selected = true;
+      regionSelect.add(option);
+    });
+
+    allRegions
+      .filter((region) => !applicableRegionCodes.includes(region.code))
+      .forEach((region) => {
+        const option = new Option(region.name, region.code);
+        regionSelect.add(option);
+      });
+  }
+
+  document
+    .getElementById("language")
+    .addEventListener("change", updateRegionOptions);
+
+  document.addEventListener("DOMContentLoaded", function () {
+    updateRegionOptions();
+
+    const form = document.getElementById("searchForm");
+    if (form.dataset.hasErrors === "true") {
+      form.reset();
+      const multiSelects = form.querySelectorAll("select[multiple]");
+      multiSelects.forEach((select) => {
+        Array.from(select.options).forEach((option) => {
+          option.selected = false;
+        });
+      });
+      
+      // Reset the submit button state
+      const searchButton = document.getElementById("searchButton");
+      searchButton.innerHTML = '<i class="fas fa-search me-2"></i> Search';
+      searchButton.disabled = false;
+    }
+  });
+
+  document.getElementById("searchForm").addEventListener("submit", function () {
+    const searchButton = document.getElementById("searchButton");
+    searchButton.innerHTML =
+      '<i class="fas fa-spinner fa-spin"></i> Searching...';
+    searchButton.disabled = true;
+  });
+
+  // Add platform change handler to update page title
+  document.getElementById("platform").addEventListener("change", function() {
+    const platform = this.value;
+    const title = document.querySelector("h2");
+    if (platform === 'tiktok') {
+      title.textContent = "Search TikTok Creators";
+    } else {
+      title.textContent = "Search YouTube Channels";
+    }
+  });
+</script>
+
+{% endblock %}

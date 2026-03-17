@@ -1,0 +1,3150 @@
+{% extends 'base.html' %}
+
+{% load custom_filters %}
+{% load crispy_forms_tags %}
+{% load humanize %}
+
+{% block title %}Channels - YouTube Channel Finder{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <h3 class="mb-0">Channel List</h3>
+        </div>
+    </div>
+</div>
+
+{% include 'channel_filter.html' %}
+
+<!-- Custom Tags Modal -->
+<div class="modal fade" id="customTagsModal" tabindex="-1" aria-labelledby="customTagsModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="customTagsModalLabel">Add Custom Tags</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="customTagsInput" class="form-label">Enter tags (comma-separated)</label>
+                    <div class="input-group">
+                        <input type="text" class="form-control" id="customTagsInput" placeholder="e.g., tech, gaming, education">
+                        <button class="btn btn-primary" type="button" id="addTagsBtn">Add</button>
+                    </div>
+                </div>
+                <div class="selected-tags mb-3">
+                    <label class="form-label">Selected Tags:</label>
+                    <div id="selectedTags" class="d-flex flex-wrap gap-1"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="applyTagsBtn">Apply Tags</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Top Info and Actions -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <p class="text-muted mb-0 small">
+        {% if page_obj.object_list %}
+            Showing {{ page_obj.start_index }} to {{ page_obj.end_index }}
+            of
+            {% if page_obj.total_count is not None %}
+                {{ page_obj.total_count }}
+            {% else %}
+                many
+            {% endif %}
+            channels
+        {% else %}
+            No channels found
+        {% endif %}
+    </p>
+    <div class="btn-group action-buttons">
+        <button type="button" class="btn btn-success btn-sm" id="refreshDataBtn" onclick="refreshData()">
+            <i class="fas fa-sync-alt me-1"></i> Refresh Data
+        </button>
+        <a href="{% url 'core:export_channels' %}{% if pagination_querystring %}?{{ pagination_querystring }}{% endif %}" class="btn btn-outline-secondary btn-sm">
+             <i class="fas fa-download me-1"></i> Export All Data
+        </a>
+    </div>
+</div>
+
+<!-- Channels Table -->
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead>
+            <tr>
+                <th class="py-2 query-column">Query</th>
+                <th class="py-2">
+                    <div class="d-flex flex-column">
+                        <span>User</span>
+                        <span>Batch ID</span>
+                    </div>
+                </th>
+                <th class="py-2">
+                    <div class="d-flex flex-column">
+                        <span>Tags</span>
+                    </div>
+                </th>
+                <th class="py-2">Channel Details</th>
+                <th class="py-2">
+                    <div class="d-flex flex-column">
+                        <span>Subs</span>
+                        <span>Videos</span>
+                    </div>
+                </th>
+                <th class="py-2">
+                    <div class="d-flex flex-column">
+                        <span>Language</span>
+                        <span>Country</span>
+                    </div>
+                </th>
+                <th class="py-2">
+                    <div class="d-flex flex-column">
+                        <span>Views</span>
+                        <span>CV</span>
+                    </div>
+                </th>
+                <th class="py-2 email-column">Email</th>
+                <th class="py-2">
+                    <div class="d-flex flex-column">
+                        <span>Is Relevant</span>
+                        <span>Status</span>
+                    </div>
+                </th>
+                <th class="py-2">Category</th>
+                <th class="py-2">Campaign</th>
+               
+                <th class="py-2">Refresh DT</th>
+            </tr>
+        </thead>
+        <tbody id="resultsBody">
+            {% for channel in page_obj %}
+            <tr id="row-{{ channel.channel_id }}">
+                <td class="py-3 query-column" title="{{ channel.keyword }}">{{ channel.keyword|default:"N/A" }}</td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1 justify-content-center align-items-center">
+                        <span>{{ channel.activity_user.username|default:"System" }}</span>
+                        <span>{{ channel.batch_id|default:"N/A" }}</span>
+                    </div>
+                </td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1">
+                        {% if channel.tags %}
+                            {% for tag in channel.tags|slice:":3" %}
+                                <span class="badge bg-secondary py-1 hide-scrollbar" style="max-width: 120px; font-size: 0.7rem; overflow-x: auto; white-space: nowrap; display: block;">
+                                    {{ tag }}
+                                </span>
+                            {% endfor %}
+                        {% else %}
+                            <div class="d-flex justify-content-center" style="min-width: 120px;">
+                                <span class="text-muted text-center">No tags</span>
+                            </div>
+                        {% endif %}
+                    </div>
+                </td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1">
+                        <a href="{{ channel.channel_custom_url|default:channel.get_youtube_url }}" target="_blank" class="text-decoration-none fw-bold">
+                            {{ channel.channel_name }}
+                        </a>
+                        <span class="text-muted small">{{ channel.channel_id }}</span>
+                        <a href="#" class="text-primary text-decoration-none small" onclick="showChannelDetails('{{ channel.id }}'); return false;">View Details</a>
+                    </div>
+                </td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1">
+                        <span>{{ channel.subscriber_count|format_k|default:"N/A" }}</span>
+                        <span>{{ channel.videos_count_last_month|default:"N/A" }}</span>
+                    </div>
+                </td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1">
+                        <span>{{ channel.channel_language|default:"N/A" }}</span>
+                        <span>{{ channel.channel_country|default:"N/A" }}</span>
+                        <span class="text-danger small">{{ channel.platform|capfirst|default:"YouTube" }}</span>
+                    </div>
+                </td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1">
+                        <span>{{ channel.median_views|format_k|default:"N/A" }}</span>
+                        <span>{{ channel.comments_views_ratio|floatformat:2|default:"N/A" }}</span>
+                    </div>
+                </td>
+                <td class="py-3 email-column">
+                    <div class="d-flex flex-column gap-1">
+                        <div class="input-group input-group-sm">
+                            <input type="email"
+                                   class="form-control form-control-sm"
+                                   value="{{ channel.channel_email|default:'' }}"
+                                   placeholder="Enter email"
+                                   data-channel-id="{{ channel.id }}"
+                                   onfocus="storeOriginalEmail(this)"
+                                   onblur="updateEmailOnBlur(this)"
+                                   onchange="updateEmail(this)">
+                            <div class="spinner-border spinner-border-sm d-none"
+                                 role="status"
+                                 id="spinner-{{ channel.id }}">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        
+                        <span class="badge w-100 {% if channel.email_status == 'Available' %}bg-success{% elif channel.email_status == 'Not found' %}bg-danger{% else %}bg-secondary{% endif %}">
+                            {{ channel.email_status|default:'Not Set' }}
+                        </span>
+                    </div>
+                    </div>
+                </td>
+                <td class="py-3">
+                    <div class="d-flex flex-column gap-1">
+                        <!-- New relevance text dropdown -->
+                        <div class="input-group input-group-sm" style="gap: 4px; align-items: center;">
+                            <div class="input-group input-group-sm" style="gap: 4px; align-items: center;">
+                                <select class="form-select form-select-sm" 
+                                        data-channel-id="{{ channel.id }}"
+                                        onchange="updateRelevanceText(this)"
+                                        style="width: 150px; font-size: 0.75rem; padding-top: 0.25rem; padding-bottom: 0.25rem; line-height: 1.2;">
+                                    <option value="">Set status</option>
+                                    <option value="relevant" {% if channel.is_relevant_text|lower == 'relevant' %}selected{% endif %}>Relevant</option>
+                                    <option value="not relevant" {% if channel.is_relevant_text|lower == 'not relevant' %}selected{% endif %}>Not relevant</option>
+                                    <option value="not specified" {% if channel.is_relevant_text|lower == 'not specified' %}selected{% endif %}>Not specified</option>
+                                    <option value="relevant verified" {% if channel.is_relevant_text|lower == 'relevant verified' %}selected{% endif %}>Relevant verified</option>
+                                    <option value="not relevant verified" {% if channel.is_relevant_text|lower == 'not relevant verified' %}selected{% endif %}>Not relevant verified</option>
+                                </select>
+                                <div class="spinner-border spinner-border-sm d-none" 
+                                    role="status"
+                                    id="relevance-spinner-{{ channel.id }}"
+                                    style="width: 0.8rem; height: 0.8rem; margin-left: 4px;">
+                                    <span class="visually-hidden">Loading...</span>
+                                </div>
+                            </div>
+                            <div class="spinner-border spinner-border-sm d-none" 
+                                role="status"
+                                id="relevance-spinner-{{ channel.id }}"
+                                style="width: 0.8rem; height: 0.8rem; margin-left: 4px;">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                        <!-- Replace the existing Relevant/Not Relevant badge with category status -->
+                        {% if channel.relevant_category %}
+                            {% if channel.relevant_category in relevant_categories %}
+                                <span class="badge bg-success">Relevant</span>
+                            {% else %}
+                                <span class="badge bg-danger">Not Relevant</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="badge bg-secondary">No Category</span>
+                        {% endif %}
+                        <span class="badge {% if channel.is_eligible %}bg-success{% else %}bg-danger{% endif %}">
+                            {% if channel.is_eligible %}Eligible{% else %}Ineligible{% endif %}
+                        </span>
+                    </div>
+                </td>
+                <td class="py-3">
+                    {{ channel.relevant_category|default:"N/A" }}
+                </td>
+                <td class="py-3">
+                    {% with campaigns=channel.campaignchannel_set.all %}
+                        {% if campaigns %}
+                            {% for cc in campaigns %}
+                                <div class="small">{{ cc.campaign.name }} ({{ cc.stage }})</div>
+                            {% endfor %}
+                        {% else %}
+                            <span class="text-muted">No campaigns</span>
+                        {% endif %}
+                    {% endwith %}
+                </td>
+                
+                <td class="py-3">
+                    {{ channel.data_refreshed_at|date:"d/m/y, H:i"|default:"Never" }}
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="12" class="text-center py-4">
+                    <div class="text-muted">
+                        <i class="fas fa-search fa-3x mb-3"></i>
+                        <p>No channels found matching your criteria.</p>
+                        <a href="{% url 'core:search' %}" class="btn btn-primary">
+                            <i class="fas fa-search me-2"></i>Search for Channels
+                        </a>
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- New Pagination -->
+{% if page_obj.has_other_pages %}
+<nav aria-label="Page navigation" class="mt-3">
+    <ul class="pagination pagination-sm justify-content-center">
+        {% if page_obj.has_previous %}
+            <li class="page-item">
+                <a class="page-link" href="?page=1{% if pagination_querystring %}&{{ pagination_querystring }}{% endif %}">&laquo;&laquo;</a>
+            </li>
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if pagination_querystring %}&{{ pagination_querystring }}{% endif %}">&laquo;</a>
+            </li>
+        {% else %}
+            <li class="page-item disabled"><span class="page-link">&laquo;&laquo;</span></li>
+            <li class="page-item disabled"><span class="page-link">&laquo;</span></li>
+        {% endif %}
+
+        <li class="page-item active" aria-current="page">
+            <span class="page-link">Page {{ page_obj.number }}</span>
+        </li>
+
+        {% if page_obj.has_next %}
+            <li class="page-item">
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if pagination_querystring %}&{{ pagination_querystring }}{% endif %}">&raquo;</a>
+            </li>
+        {% else %}
+            <li class="page-item disabled"><span class="page-link">&raquo;</span></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+
+<!-- Refresh Data Modal HTML (from snippet) -->
+<div id="customRefreshModal" class="position-fixed top-0 start-0 w-100 h-100 custom-modal" style="display: none; background-color: rgba(0,0,0,0.75); z-index: 1060;">
+    <div class="position-absolute top-50 start-50 translate-middle rounded shadow custom-modal-content" style="width: 500px; max-width: 90%; background-color: var(--card-bg); color: var(--text-color); border: 1px solid var(--card-border);">
+        <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+            <h5 class="m-0" id="customRefreshModalLabel">Refreshing Channel Data</h5>
+            <button type="button" class="btn-close" id="customRefreshCloseBtn" aria-label="Close"></button>
+        </div>
+        <div class="p-3">
+            <div id="refreshInitialMessage">
+                <p>Refresh is starting for <span id="refreshTotalCount">0</span> channels...</p>
+                <div class="d-flex justify-content-center">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            </div>
+            <div id="refreshProgressContainer" class="mt-3 d-none">
+                <div class="progress mb-3">
+                    <div id="refreshProgress" class="progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">0%</div>
+                </div>
+                <div class="text-center">
+                    <span id="refreshProcessed">0</span> / <span id="refreshTotal">0</span> channels
+                </div>
+            </div>
+            <div id="refreshResultContainer" class="mt-3 d-none">
+                <div class="alert alert-success">
+                    <h6>Refresh completed</h6>
+                    <ul class="mb-0">
+                        <li>Successfully refreshed: <span id="refreshSuccess">0</span></li>
+                        <li>Failed to refresh: <span id="refreshFailed">0</span></li>
+                        <li>Skipped channels: <span id="refreshSkipped">0</span></li>
+                    </ul>
+                </div>
+            </div>
+            <div id="refreshErrorContainer" class="mt-3 d-none">
+                <div class="alert alert-danger">
+                    <h6>Error</h6>
+                    <p id="refreshErrorMessage">An error occurred while refreshing data.</p>
+                </div>
+            </div>
+        </div>
+        <div class="p-3 border-top d-flex justify-content-end">
+            <button type="button" class="btn btn-secondary me-2" id="customRefreshDismissBtn">Close</button>
+            <button type="button" class="btn btn-primary" id="refreshViewResultsBtn" onclick="refreshViewResults()" disabled>View Activity Logs</button>
+        </div>
+    </div>
+</div>
+
+<!-- Slide-in Panel (Light Theme) -->
+<div class="slide-panel-overlay"></div>
+<div class="slide-panel">
+    <div class="slide-panel-header">
+        <button type="button" class="close-panel" onclick="closePanel()" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+        </button>
+        <div class="channel-header">
+            <h4 id="modal-channel-name">Channel Name</h4>
+            <div class="channel-id" id="modal-channel-id">Channel ID</div>
+            <a href="#" id="modal-channel-url" target="_blank" class="text-info small"></a> {# Use text-info or text-primary #}
+        </div>
+        <!-- Tabs -->
+        <ul class="nav nav-tabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button" role="tab">
+                    Details
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="campaigns-tab" data-bs-toggle="tab" data-bs-target="#campaigns" type="button" role="tab">
+                    Campaign Information
+                </button>
+            </li>
+        </ul>
+    </div>
+
+    <div class="slide-panel-body">
+        <form id="channel-details-form">
+            <div class="tab-content">
+                <!-- Details Tab -->
+                <div class="tab-pane fade show active" id="details" role="tabpanel">
+                    <!-- Channel Overview -->
+                    <div class="info-section">
+                        <h6>Channel Overview</h6>
+                        <div class="info-grid info-grid-3"> {# Note: Sample uses info-grid-3 here, adjust if needed #}
+                            <div class="info-item full-width">
+                                <div class="info-label">Description</div>
+                                <textarea class="form-control" id="modal-channel-description" readonly rows="2"></textarea>
+                            </div>
+                            <div class="info-item full-width">
+                                <h6 class="info-label">Tags</h6>
+                                <div id="modal-channel-tags" class="d-flex flex-wrap gap-1 mt-1">
+                                    <!-- Tags will be inserted here -->
+                                </div>
+                            </div>
+                            <div class="info-item full-width">
+                                <h6 class="info-label">About</h6>
+                                <div id="modal-channel-about" class="text-muted small">
+                                    <!-- Channel description will be inserted here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Metrics Overview -->
+                    <div class="info-section">
+                        <h6>Channel Metrics</h6>
+                        <div class="info-grid info-grid-3">
+                            <div class="info-item">
+                                <div class="info-label">Subscribers / Videos</div>
+                                <div class="info-value">
+                                    <span id="modal-subscribers"></span> /
+                                    <span id="modal-videos-count"></span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">Views (Avg/Med)</div>
+                                <div class="info-value">
+                                    <span id="modal-avg-views"></span> /
+                                    <span id="modal-median-views"></span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">C/V Ratio</div>
+                                <div class="info-value" id="modal-cv-ratio"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Status & Contact -->
+                    <div class="info-section">
+                        <h6>Status & Contact</h6>
+                        <div class="info-grid"> {# Default 2 columns unless overridden #}
+                            <div class="info-item" style="grid-column: span 2;"> {# Make this section span full width if needed #}
+                                <div class="d-flex flex-column flex-md-row gap-3"> {# Stack on mobile, row on md+ #}
+                                    <!-- Email section -->
+                                    <div class="flex-grow-1">
+                                        <div class="info-label">Channel Email</div>
+                                        <div class="input-group input-group-sm"> {# Use smaller input group #}
+                                            <input type="email" class="form-control form-control-sm" id="modal-channel-email" placeholder="Email address">
+                                            <button class="btn btn-outline-secondary btn-sm" type="button" id="clear-email-btn">Clear</button>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-2 mt-1">
+                                            <select class="form-select form-select-sm" id="modal-email-status" disabled style="width: auto;">
+                                                <option value="">Not Set</option>
+                                                <option value="Available">Available</option>
+                                                <option value="Not found">Not Found</option>
+                                            </select>
+                                            <button class="btn btn-outline-secondary btn-sm" type="button" id="toggle-not-found-btn">
+                                                Mark Not Found
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Status section -->
+                                    <div class="flex-grow-1">
+                                        <div class="info-label">Status</div>
+                                        <div class="d-flex gap-2">
+                                            <select class="form-select form-select-sm" id="modal-eligibility"> {# Use smaller select #}
+                                                <option value="true">Eligible</option>
+                                                <option value="false">Not Eligible</option>
+                                            </select>
+                                            <select class="form-select form-select-sm" id="modal-relevance"> {# Use smaller select #}
+                                                <option value="true">Relevant</option>
+                                                <option value="false">Not Relevant</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="ineligible-reason-row" class="text-danger mt-2 small" style="display: none;">
+                            <strong>Ineligible:</strong> <span id="modal-ineligible-reason"></span>
+                        </div>
+                        <div id="not-relevant-reason-row" class="text-danger small" style="display: none;">
+                            <strong>Not Relevant:</strong> <span id="modal-not-relevant-reason"></span>
+                        </div>
+                    </div>
+
+                    <!-- Latest Content -->
+                    <div class="info-section">
+                        <h6>Latest Content</h6>
+                        <div class="info-grid">
+                            <div class="info-item full-width">
+                                <div class="info-label">Latest Video</div>
+                                <div class="info-value" id="modal-video-title">Loading...</div>
+                                <div class="text-muted small" id="modal-video-published-at"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Additional Information -->
+                    <div class="info-section mb-0"> {# Remove bottom margin/border from last section #}
+                        <h6>Additional Information</h6>
+                        <div class="info-grid info-grid-3">
+                            <div class="info-item">
+                                <div class="info-label">Location</div>
+                                <div class="info-value">
+                                    <span id="modal-country"></span> /
+                                    <span id="modal-language"></span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">Category</div>
+                                <select class="form-select form-select-sm" id="modal-category"> {# Use smaller select #}
+                                    <option value="">Select Category</option>
+                                    {% for category in categories %} {# Ensure 'categories' context var is passed #}
+                                    <option value="{{ category }}">{{ category }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">Last Updated</div>
+                                <div class="info-value" id="modal-updated-at"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Campaigns Tab -->
+                <div class="tab-pane fade" id="campaigns" role="tabpanel">
+                    <div class="info-section">
+                        <small class="text-muted">Select a campaign to view/edit its stage and deal information.</small>
+                        <div class="d-flex align-items-center gap-3 mb-3">
+                            <div class="flex-grow-1">
+                                <select class="form-select form-select-sm" id="current-campaigns">
+                                    <!-- Will be populated by JavaScript -->
+                                </select>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                               
+                                <select class="form-select form-select-sm" id="campaign-stage">
+                                    <option value="Lead">Lead</option>
+                                    <option value="Interested">Interested</option>
+                                    <option value="Negotiation">Negotiation</option>
+                                    <option value="Onboarding">Onboarding</option>
+                                    <option value="Won">Won</option>
+                                    <option value="Video released">Video Released</option>
+                                    <option value="Released Video Reviewed">Released Video Reviewed</option>
+                                    <option value="Not Interested">Not Interested</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="toggleCampaignSection">
+                                <i class="fas fa-edit me-1"></i> Add/Remove
+                            </button>
+                        </div>
+
+                        <!-- Accordion Start -->
+                            <div class="accordion mt-3" id="campaignDetailsAccordion">
+                            </div>
+                        <!-- Accordion End -->
+
+                        <div id="campaignAssignmentSection" style="display: none;">
+                            <p class="text-muted small mb-3">Select the campaigns this channel should be associated with.</p>
+                            <select class="form-select campaign-select" id="modal-campaigns" multiple size="6">
+                                <optgroup label="My Campaigns">
+                                    {% for campaign in all_campaigns %}
+                                        {% if campaign.owner_id == request.user.id %}
+                                            <option value="{{ campaign.id }}" data-owner="true">
+                                                {{ campaign.name }}
+                                            </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </optgroup>
+                                <optgroup label="Other Campaigns">
+                                    {% for campaign in all_campaigns %}
+                                        {% if campaign.owner_id != request.user.id %}
+                                            <option value="{{ campaign.id }}" data-owner="false">
+                                                {{ campaign.name }}
+                                            </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </optgroup>
+                            </select>
+                            <small class="text-muted d-block mt-2">Hold Ctrl/Cmd to select multiple campaigns</small>
+                            <div class="mt-3">
+                                <button type="button" class="btn btn-sm btn-success" id="saveCampaignsBtn">
+                                    <i class="fas fa-save me-2"></i>Save Campaign Assignments
+                                </button>
+                            </div>
+                        </div>
+                        
+                    </div>
+                    <div class="info-section mb-0">
+
+                        <!-- Campaign Stage Information -->
+                        <div id="campaign-stage-info" class="mt-4">
+                            <!-- Stage-specific fields container -->
+                            <div class="stage-fields-container">
+                                <!-- Onboarding Stage Fields -->
+                                <div id="onboarding-stage-fields" class="stage-fields" style="display: none;">
+                                    <div class="d-flex align-items-center mb-2">
+                                        <label for="onboarding-date" class="form-label mb-0 me-2 small" style="white-space: nowrap;">
+                                            Channel onboarded on
+                                        </label>
+                                        <input type="date" class="form-control form-control-sm" id="onboarding-date">
+                                    </div>
+                                    
+                                    <!-- Deal Information -->
+                                    <div class="mt-3">
+                                        <h6 class="mb-3">Deal Information</h6>
+                                        
+                                        <!-- Deal Type -->
+                                        <div class="mb-3">
+                                            <label for="deal-type" class="form-label small">Deal Type</label>
+                                            <select class="form-select form-select-sm" id="deal-type">
+                                                <option value="">Select deal type...</option>
+                                                <option value="Fixed">Fixed</option>
+                                                <option value="Slab">Slab</option>
+                                                <option value="Fixed+Affiliate Commission">Fixed + Affiliate Commission</option>
+                                                <option value="Slab + Affiliate Commission">Slab + Affiliate Commission</option>
+                                            </select>
+                                        </div>
+
+                                        <!-- Deal Stage -->
+                                        <div class="mb-3">
+                                            <label for="deal-stage" class="form-label small">Deal Stage</label>
+                                            <select class="form-select form-select-sm" id="deal-stage">
+                                                <option value="Accepted" selected>Accepted</option>
+                                                <option value="Lead">Lead</option>
+                                                <option value="Contacted">Contacted</option>
+                                                <option value="Negotiating">Negotiating</option>
+                                                <option value="Deal Made">Deal Made</option>
+                                                <option value="Content Delivered">Content Delivered</option>
+                                                <option value="Completed">Completed</option>
+                                                <option value="Rejected">Rejected</option>
+                                            </select>
+                                        </div>
+
+                                        <!-- Guaranteed Amount -->
+                                        <div class="mb-3">
+                                            <label for="guaranteed-amount" class="form-label small">Guaranteed Amount</label>
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control form-control-sm" id="guaranteed-amount" min="0" step="0.01">
+                                            </div>
+                                        </div>
+
+                                        <!-- Slab Structure (for Slab and Slab + Affiliate Commission) -->
+                                        <div class="mb-3" id="slab-structure-container" style="display: none;">
+                                            <label for="slab-structure" class="form-label small">Slab Structure</label>
+                                            <textarea class="form-control form-control-sm" id="slab-structure" rows="3" placeholder="Enter slab structure"></textarea>
+                                        </div>
+
+                                        <!-- Affiliate Commission (for Fixed+Affiliate and Slab+Affiliate) -->
+                                        <div class="mb-3" id="affiliate-commission-container" style="display: none;">
+                                            <label for="affiliate-commission" class="form-label small">Affiliate Commission (%)</label>
+                                            <div class="input-group input-group-sm">
+                                                <input type="number" class="form-control form-control-sm" id="affiliate-commission" min="0" max="100" step="0.01">
+                                                <span class="input-group-text">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Won Stage Fields -->
+                                <div id="won-stage-fields" class="stage-fields" style="display: none;">
+                                    <div class="d-flex align-items-center mb-2">
+                                        <label for="won-date" class="form-label mb-0 me-2 small" style="white-space: nowrap;">
+                                            Channel Won on
+                                        </label>
+                                        <input type="date" class="form-control form-control-sm" id="won-date">
+                                    </div>
+                                   
+                                    <!-- Video Delivery Commitment -->
+                                    <h6 class="mt-3">Video Delivery Commitment</h6>
+                                    <div class="mb-2">
+                                        <label class="form-label">Committed Video Date</label>
+                                        <input type="datetime-local" class="form-control form-control-sm" id="committed-video-date">
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label">Views Target</label>
+                                        <input type="number" class="form-control form-control-sm" id="views-target" min="0">
+                                    </div>
+
+                                    <!-- Removed Video Outcome Section from here -->
+
+                                    <hr class="my-3">
+                                    <h6>Payment Information</h6>
+                                    <input type="hidden" id="payment-id-input" value=""> {# To store existing payment ID for updates #}
+                                    <div class="mb-2">
+                                        <label for="payment-type-input" class="form-label form-label-sm">Payment Type</label>
+                                        <select class="form-select form-select-sm" id="payment-type-input">
+                                            <option value="">Select Type...</option>
+                                            <option value="Advance">Advance</option>
+                                            <option value="Full guaranteed paid">Full Guaranteed Paid</option>
+                                            <option value="Bonus paid">Bonus Paid</option>
+                                        </select>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="payment-amount-input" class="form-label form-label-sm">Amount Paid</label>
+                                        <input type="number" class="form-control form-control-sm" id="payment-amount-input" step="0.01" value="0.00">
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="payment-paid-date-input" class="form-label form-label-sm">Paid Date</label>
+                                        <input type="datetime-local" class="form-control form-control-sm" id="payment-paid-date-input">
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="payment-bank-details-input" class="form-label form-label-sm">Bank Details</label>
+                                        <textarea class="form-control form-control-sm" id="payment-bank-details-input" rows="2"></textarea>
+                                    </div>
+                                </div>
+
+                                <!-- Video Released Stage Fields -->
+                                <div id="video-released-fields" class="stage-fields" style="display: none;">
+                                    <!-- Retaining Video Outcome fields here as per original structure for this stage -->
+                                    <h6 class="mt-4">Video Outcome Information</h6>
+                                    <div class="mb-2">
+                                        <label for="video-released-date" class="form-label form-label-sm">Video Released Date</label>
+                                        <input type="datetime-local" class="form-control form-control-sm" id="video-released-date-outcome"> {# Changed ID to avoid conflict #}
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="video-youtube-id" class="form-label form-label-sm">Video YouTube ID</label>
+                                        <input type="text" class="form-control form-control-sm" id="video-youtube-id-outcome" maxlength="100"> {# Changed ID #}
+                                    </div>
+                                    <div class="mb-2">
+                                        <label for="views-achieved" class="form-label form-label-sm">Views Achieved</label>
+                                        <input type="number" class="form-control form-control-sm" id="views-achieved-outcome" min="0"> {# Changed ID #}
+                                    </div>
+                                    
+                                </div>
+
+                                <!-- Video Released Reviewed Stage Fields -->
+                                <div id="video-reviewed-fields" class="stage-fields" style="display: none;">
+                                    <h6 class="mt-3">Deal Information (Review)</h6>
+                                    <div class="mb-2">
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" id="extra-amount-applicable">
+                                            <label class="form-check-label">Extra Amount Applicable</label>
+                                        </div>
+                                    </div>
+                                    <div id="extra-amount-fields" style="display: none;">
+                                        <div class="mb-2">
+                                            <label class="form-label">Extra Paid Amount (USD)</label>
+                                            <input type="number" class="form-control form-control-sm" id="extra-paid-amount" min="0" step="0.01" value="0">
+                                        </div>
+                                        <div class="mb-2">
+                                            <label class="form-label">Extra Amount Paid Date</label>
+                                            <input type="date" class="form-control form-control-sm" id="extra-paid-amount-date">
+                                        </div>
+                                        <div class="mb-2">
+                                            <label class="form-label">Extra Payment Remarks</label>
+                                            <textarea class="form-control form-control-sm" id="extra-paid-remarks" rows="2"></textarea>
+                                        </div>
+                                    </div>
+                                    <div class="mb-2">
+                                        <label class="form-label">Video Performance Remarks</label>
+                                        <textarea class="form-control form-control-sm" id="video-remarks" rows="3" placeholder="Explain the video performance"></textarea>
+                                    </div>
+                                </div>
+
+                                <!-- Not Interested Stage Fields -->
+                                <div id="not-interested-fields" class="stage-fields" style="display: none;">
+                                    <h6 class="mt-3">Deal Information (Not Interested)</h6>
+                                    
+                                    <!-- Deal Stage -->
+                                    <div class="mb-2">
+                                        <label for="not-interested-deal-stage" class="form-label">Deal Stage</label>
+                                        <select class="form-select form-select-sm" id="not-interested-deal-stage">
+                                            <option value="Rejected" selected>Rejected</option>
+                                            <option value="Lead">Lead</option>
+                                            <option value="Contacted">Contacted</option>
+                                            <option value="Negotiating">Negotiating</option>
+                                            <option value="Deal Made">Deal Made</option>
+                                            <option value="Content Delivered">Content Delivered</option>
+                                            <option value="Completed">Completed</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Reason Selection -->
+                                    <div class="mb-2">
+                                        <label for="not-interested-reason" class="form-label">Reason</label>
+                                        <select class="form-select form-select-sm" id="not-interested-reason">
+                                            <option value="">Select Reason...</option>
+                                            <option value="Costly">Costly</option>
+                                            <option value="Fake views">Fake views</option>
+                                            <option value="Not responding">Not responding</option>
+                                            <option value="Invalid channel">Invalid channel</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Deal Information (shown only when reason is "Costly") -->
+                                    <div id="costly-deal-fields" style="display: none;">
+                                        <!-- Deal Type -->
+                                        <div class="mb-2">
+                                            <label for="not-interested-deal-type" class="form-label">Deal Type</label>
+                                            <select class="form-select form-select-sm" id="not-interested-deal-type">
+                                                <option value="">Select Type...</option>
+                                                <option value="Fixed">Fixed</option>
+                                                <option value="Slab">Slab</option>
+                                                <option value="Fixed+Affiliate Commission">Fixed + Affiliate Commission</option>
+                                                <option value="Slab + Affiliate Commission">Slab + Affiliate Commission</option>
+                                            </select>
+                                        </div>
+
+                                        <!-- Guaranteed Amount (shown for all deal types) -->
+                                        <div class="mb-2">
+                                            <label for="not-interested-guaranteed-amount" class="form-label">Guaranteed Amount (USD)</label>
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text">$</span>
+                                                <input type="number" class="form-control form-control-sm" id="not-interested-guaranteed-amount" step="0.01" min="0">
+                                            </div>
+                                        </div>
+
+                                        <!-- Slab Structure (shown only for Slab types) -->
+                                        <div class="mb-2" id="not-interested-slab-structure-container" style="display: none;">
+                                            <label for="not-interested-slab-structure" class="form-label">Slab Structure</label>
+                                            <input type="text" class="form-control form-control-sm" id="not-interested-slab-structure" 
+                                                placeholder="e.g., 10k views = $100, 50k views = $500">
+                                        </div>
+
+                                        <!-- Affiliate Commission (shown only for Affiliate types) -->
+                                        <div class="mb-2" id="not-interested-affiliate-commission-container" style="display: none;">
+                                            <label for="not-interested-affiliate-commission" class="form-label">Affiliate Commission (%)</label>
+                                            <div class="input-group input-group-sm">
+                                                <input type="number" class="form-control form-control-sm" id="not-interested-affiliate-commission" step="0.01" min="0" max="100">
+                                                <span class="input-group-text">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div> {# End stage-fields-container #}
+                        </div> {# End campaign-stage-info #}
+                    </div> {# End info-section #}
+                </div> {# End campaigns tab-pane #}
+            </div> {# End tab-content #}
+        </form>
+    </div> {# End slide-panel-body #}
+
+    <div class="slide-panel-footer">
+        <div class="d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="closePanel()">Cancel</button> {# Use smaller buttons #}
+            <button type="button" class="btn btn-primary btn-sm" onclick="saveChannelDetails()">Save Changes</button>
+        </div>
+    </div>
+</div>
+
+<!-- Add Tags Modal -->
+<div class="modal fade" id="addTagsModal" tabindex="-1" aria-labelledby="addTagsModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="addTagsModalLabel">Add New Tags</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addTagsForm">
+                    <div class="mb-3">
+                        <label for="groupName" class="form-label">Group Name</label>
+                        <input type="text" class="form-control" id="groupName" placeholder="Enter group name (e.g., tech, gaming)">
+                    </div>
+                    <div class="mb-3">
+                        <label for="newTags" class="form-label">Enter tags (comma-separated)</label>
+                        <input type="text" class="form-control" id="newTags" placeholder="e.g., gaming, tech, vlog">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="saveTagsBtn">Add Tags</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Success Toast -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div id="save-success-toast" class="toast align-items-center text-white bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body">
+                <i class="fas fa-check-circle me-2"></i>Changes saved successfully!
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+{# --- Existing JS for filters --- #}
+<script>
+
+async function updateRelevanceText(selectElement) {
+    const channelId = selectElement.dataset.channelId;
+    const relevanceText = selectElement.value;
+    const spinner = document.getElementById(`relevance-spinner-${channelId}`);
+    
+    if (!relevanceText) return; // Don't save empty selection
+    
+    if (spinner) {
+        spinner.classList.remove('d-none');
+    }
+    
+    try {
+        const response = await fetch(`/channels/${channelId}/update-relevance-text/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({ relevance_text: relevanceText })
+        });
+
+        if (!response.ok) {
+            throw new Error('Failed to update relevance text');
+        }
+
+        const data = await response.json();
+        if (data.status === 'success') {
+            console.log("relevent text feild updated")
+            // Success - no need to do anything since we're just updating the text
+        } else {
+            throw new Error(data.message || 'Update failed');
+        }
+    } catch (error) {
+        console.error('Error updating relevance text:', error);
+        // Show error to user
+        alert('Error updating relevance text: ' + error.message);
+        // Reset to previous value
+        selectElement.value = selectElement.dataset.previousValue || '';
+    } finally {
+        if (spinner) {
+            spinner.classList.add('d-none');
+        }
+    }
+}
+
+// Add event listener to store previous value on focus
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('select[onchange="updateRelevanceText(this)"]').forEach(select => {
+        select.addEventListener('focus', function() {
+            this.dataset.previousValue = this.value;
+        });
+    });
+});
+
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize tooltips
+    const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+    tooltipTriggerList.map(function(tooltipTriggerEl) {
+        return new bootstrap.Tooltip(tooltipTriggerEl);
+    });
+
+    // Handle custom date range visibility for 'Refreshed' filter
+    const updatedAtFilter = document.getElementById('updated_at_filter');
+    const customDateRange = document.getElementById('custom_date_range');
+    const fromDateInput = document.getElementById('custom_date_from');
+    const toDateInput = document.getElementById('custom_date_to');
+
+    if (updatedAtFilter && customDateRange) {
+        updatedAtFilter.addEventListener('change', function() {
+            customDateRange.style.display = this.value === 'custom' ? 'flex' : 'none';
+        });
+        if (updatedAtFilter.value === 'custom') {
+            customDateRange.style.display = 'flex';
+        }
+    }
+    if (fromDateInput && toDateInput) {
+        fromDateInput.addEventListener('change', function() {
+            if (toDateInput.value && this.value > toDateInput.value) { toDateInput.value = this.value; }
+            toDateInput.min = this.value;
+        });
+        toDateInput.addEventListener('change', function() {
+            if (fromDateInput.value && this.value < fromDateInput.value) { fromDateInput.value = this.value; }
+            fromDateInput.max = this.value;
+        });
+    }
+});
+</script>
+
+{# --- JS from channel_list snippet --- #}
+<script>
+let currentChannelId = null; // Keep track of the channel ID being edited in the table
+let originalEmailValue = ''; // Store original email value on focus
+
+// Store the original value when the input gets focus
+function storeOriginalEmail(inputElement) {
+    originalEmailValue = inputElement.value.trim();
+}
+
+// Function to handle update on blur
+async function updateEmailOnBlur(inputElement) {
+    const currentValue = inputElement.value.trim();
+    // Only trigger update if the value has actually changed since focus
+    if (currentValue !== originalEmailValue) {
+        console.log("Blur detected, value changed. Updating email.");
+        await updateEmail(inputElement);
+    } else {
+         console.log("Blur detected, value unchanged. Skipping update.");
+    }
+}
+
+// Variable to track if an update is in progress for a specific input
+let isUpdatingEmail = {};
+
+// Main function to update email (handles both change and blur via updateEmailOnBlur)
+async function updateEmail(inputElement) {
+    const channelId = inputElement.dataset.channelId; // Use channel.id (PK)
+    const spinner = document.getElementById(`spinner-${channelId}`);
+    const inputId = `email-input-${channelId}`; // Unique ID for the input
+
+    // Prevent concurrent updates for the same input
+    if (isUpdatingEmail[inputId]) {
+        console.log(`Update already in progress for ${inputId}. Skipping.`);
+        return;
+    }
+    isUpdatingEmail[inputId] = true; // Mark as updating
+
+    const email = inputElement.value.trim();
+    const statusBadge = inputElement.closest('.email-column').querySelector('.badge');
+
+    // Basic client-side validation
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        alert('Please enter a valid email address.');
+        return;
+    }
+
+    spinner.classList.remove('d-none'); // Show spinner
+
+    try {
+        const response = await fetch(`/channels/${channelId}/update-email/`, { // Use correct URL name if different
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json', // Send as JSON
+                 'X-CSRFToken': '{{ csrf_token }}'
+            },
+            body: JSON.stringify({ email: email }) // Send email in JSON body
+        });
+
+        const data = await response.json(); // Always parse JSON response
+
+        if (!response.ok) {
+            throw new Error(data.message || 'Failed to update email');
+        }
+
+        // Update email status badge based on response or input
+        if (data.status === 'success') {
+             if (email) {
+                 statusBadge.textContent = 'Available'; // Assuming success means available
+                 statusBadge.className = 'badge bg-success';
+             } else {
+                 statusBadge.textContent = 'Not Set'; // If email was cleared
+                 statusBadge.className = 'badge bg-secondary';
+             }
+             // Optionally disable input: inputElement.readOnly = true;
+        } else {
+             // Handle specific error cases if needed, e.g., 'Not found' status
+             alert('Error: ' + data.message);
+             // Revert input value on error? inputElement.value = originalEmailValue;
+         }
+
+    } catch (error) {
+        console.error('Error updating email:', error);
+        alert('Failed to update email: ' + error.message);
+         // Revert input value on error? inputElement.value = originalEmailValue;
+     } finally {
+         spinner.classList.add('d-none'); // Hide spinner
+         isUpdatingEmail[inputId] = false; // Mark update as finished
+     }
+ }
+
+// --- Refresh Data Modal JS ---
+let refreshBatchId = null;
+
+function showCustomModal(show = true) {
+    const modal = document.getElementById('customRefreshModal');
+    if (show) {
+        modal.style.display = 'block'; // Use block instead of flex
+        document.body.classList.add('modal-open'); // Use Bootstrap class if available, or custom style
+    } else {
+        modal.style.display = 'none';
+        document.body.classList.remove('modal-open');
+    }
+}
+
+async function refreshData() {
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const filters = {};
+        urlParams.forEach((value, key) => {
+            filters[key] = value;
+        });
+
+        const refreshUrl = "{% url 'core:refresh_all_channels' %}";
+
+        // Reset and show modal
+        document.getElementById('refreshInitialMessage').classList.remove('d-none');
+        document.getElementById('refreshProgressContainer').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.add('d-none');
+        document.getElementById('refreshViewResultsBtn').disabled = true;
+        document.getElementById('customRefreshModalLabel').textContent = 'Refreshing Channel Data';
+        showCustomModal(true);
+
+        const response = await fetch(refreshUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ filters })
+        });
+
+        const data = await response.json();
+        
+        if (response.ok) {
+            window.location.reload(); // Reloads the page to fetch new data
+        }
+
+        if (!response.ok) {
+            document.getElementById('refreshInitialMessage').classList.add('d-none');
+            document.getElementById('refreshErrorContainer').classList.remove('d-none');
+            document.getElementById('refreshErrorMessage').textContent = data.message || data.error || 'Error starting refresh';
+            return;
+        }
+
+        refreshBatchId = data.batch_id;
+        document.getElementById('refreshViewResultsBtn').disabled = false;
+
+        document.getElementById('refreshTotalCount').textContent = data.total || 0;
+        document.getElementById('refreshTotal').textContent = data.total || 0;
+        document.getElementById('refreshSuccess').textContent = data.success_count || 0;
+        document.getElementById('refreshFailed').textContent = data.error_count || 0;
+        document.getElementById('refreshSkipped').textContent = data.skipped_count || 0;
+
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.remove('d-none');
+
+    } catch (error) {
+        console.error('Error refreshing data:', error);
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.remove('d-none');
+        document.getElementById('refreshErrorMessage').textContent = 'An error occurred: ' + error.message;
+    }
+}
+function refreshViewResults() {
+    if (refreshBatchId) {
+        // Redirect to activity log detail page, adjust URL name if needed
+        window.location.href = `/activity/${refreshBatchId}/`; // Simple URL structure assumed
+    }
+}
+
+// Add event listeners for the custom modal
+document.addEventListener('DOMContentLoaded', function() {
+    const customModal = document.getElementById('customRefreshModal');
+    if (customModal) {
+        document.getElementById('customRefreshCloseBtn').addEventListener('click', () => showCustomModal(false));
+        document.getElementById('customRefreshDismissBtn').addEventListener('click', () => showCustomModal(false));
+        customModal.addEventListener('click', function(event) {
+            if (event.target === this) { showCustomModal(false); }
+        });
+    }
+});
+
+// --- Delete Filtered JS (Placeholder - Requires Admin Check) ---
+async function confirmDelete() {
+    // Add check for admin user if possible in JS, or rely on backend check
+    if (!confirm('Are you sure you want to delete all filtered channels? This cannot be undone.')) {
+        return;
+    }
+    // Implement fetch call to a delete endpoint if needed
+    alert("Delete functionality not fully implemented in this example.");
+}
+
+async function refreshLanguage() {
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const filters = {};
+        urlParams.forEach((value, key) => {
+            filters[key] = value;
+        });
+
+        const refreshUrl = "{% url 'core:refresh_language' %}";
+
+        // Reset and show modal
+        document.getElementById('refreshInitialMessage').classList.remove('d-none');
+        document.getElementById('refreshProgressContainer').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.add('d-none');
+        document.getElementById('refreshViewResultsBtn').disabled = true;
+        document.getElementById('customRefreshModalLabel').textContent = 'Refreshing Channel Languages';
+        showCustomModal(true);
+
+        const response = await fetch(refreshUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ filters })
+        });
+
+        const data = await response.json();
+        
+        if (response.ok) {
+            window.location.reload(); // Reloads the page to fetch new data
+        }
+
+        if (!response.ok) {
+            document.getElementById('refreshInitialMessage').classList.add('d-none');
+            document.getElementById('refreshErrorContainer').classList.remove('d-none');
+            document.getElementById('refreshErrorMessage').textContent = data.message || data.error || 'Error starting language refresh';
+            return;
+        }
+
+        refreshBatchId = data.batch_id;
+        document.getElementById('refreshViewResultsBtn').disabled = false;
+
+        document.getElementById('refreshTotalCount').textContent = data.total || 0;
+        document.getElementById('refreshTotal').textContent = data.total || 0;
+        document.getElementById('refreshSuccess').textContent = data.success_count || 0;
+        document.getElementById('refreshFailed').textContent = data.error_count || 0;
+        document.getElementById('refreshSkipped').textContent = data.skipped_count || 0;
+
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.remove('d-none');
+
+    } catch (error) {
+        console.error('Error refreshing languages:', error);
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.remove('d-none');
+        document.getElementById('refreshErrorMessage').textContent = 'An error occurred: ' + error.message;
+    }
+}
+
+async function refreshCategory() {
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const filters = {};
+        urlParams.forEach((value, key) => {
+            filters[key] = value;
+        });
+
+        const refreshUrl = "{% url 'core:refresh_category' %}";
+
+        // Reset and show modal
+        document.getElementById('refreshInitialMessage').classList.remove('d-none');
+        document.getElementById('refreshProgressContainer').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.add('d-none');
+        document.getElementById('refreshViewResultsBtn').disabled = true;
+        document.getElementById('customRefreshModalLabel').textContent = 'Refreshing Channel Categories';
+        showCustomModal(true);
+
+        const response = await fetch(refreshUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ filters })
+        });
+
+        const data = await response.json();
+        
+        if (response.ok) {
+            window.location.reload(); // Reloads the page to fetch new data
+        }
+
+        if (!response.ok) {
+            document.getElementById('refreshInitialMessage').classList.add('d-none');
+            document.getElementById('refreshErrorContainer').classList.remove('d-none');
+            document.getElementById('refreshErrorMessage').textContent = data.message || data.error || 'Error starting category refresh';
+            return;
+        }
+
+        refreshBatchId = data.batch_id;
+        document.getElementById('refreshViewResultsBtn').disabled = false;
+
+        document.getElementById('refreshTotalCount').textContent = data.total || 0;
+        document.getElementById('refreshTotal').textContent = data.total || 0;
+        document.getElementById('refreshSuccess').textContent = data.success_count || 0;
+        document.getElementById('refreshFailed').textContent = data.error_count || 0;
+        document.getElementById('refreshSkipped').textContent = data.skipped_count || 0;
+
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.remove('d-none');
+
+    } catch (error) {
+        console.error('Error refreshing categories:', error);
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.remove('d-none');
+        document.getElementById('refreshErrorMessage').textContent = 'An error occurred: ' + error.message;
+    }
+}
+
+async function refreshTags() {
+    try {
+        const urlParams = new URLSearchParams(window.location.search);
+        const filters = {};
+        urlParams.forEach((value, key) => {
+            filters[key] = value;
+        });
+
+        const refreshUrl = "{% url 'core:refresh_tags' %}";
+
+        // Reset and show modal
+        document.getElementById('refreshInitialMessage').classList.remove('d-none');
+        document.getElementById('refreshProgressContainer').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.add('d-none');
+        document.getElementById('refreshViewResultsBtn').disabled = true;
+        document.getElementById('customRefreshModalLabel').textContent = 'Refreshing Channel Tags';
+        showCustomModal(true);
+
+        const response = await fetch(refreshUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ filters })
+        });
+
+        const data = await response.json();
+        
+        if (response.ok) {
+            window.location.reload(); // Reloads the page to fetch new data
+        }
+
+        if (!response.ok) {
+            document.getElementById('refreshInitialMessage').classList.add('d-none');
+            document.getElementById('refreshErrorContainer').classList.remove('d-none');
+            document.getElementById('refreshErrorMessage').textContent = data.message || data.error || 'Error starting tag refresh';
+            return;
+        }
+
+        refreshBatchId = data.batch_id;
+        document.getElementById('refreshViewResultsBtn').disabled = false;
+
+        document.getElementById('refreshTotalCount').textContent = data.total || 0;
+        document.getElementById('refreshTotal').textContent = data.total || 0;
+        document.getElementById('refreshSuccess').textContent = data.success_count || 0;
+        document.getElementById('refreshFailed').textContent = data.error_count || 0;
+        document.getElementById('refreshSkipped').textContent = data.skipped_count || 0;
+
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshResultContainer').classList.remove('d-none');
+
+    } catch (error) {
+        console.error('Error refreshing tags:', error);
+        document.getElementById('refreshInitialMessage').classList.add('d-none');
+        document.getElementById('refreshErrorContainer').classList.remove('d-none');
+        document.getElementById('refreshErrorMessage').textContent = 'An error occurred: ' + error.message;
+    }
+}
+
+</script>
+
+{# --- JS from view_detail snippet --- #}
+<script>
+// Function to format date time (Helper)
+function formatDateTime(dateString) {
+    if (!dateString) return 'N/A';
+    // Use browser's locale for formatting
+    return new Date(dateString).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+}
+
+// Helper function to format date to YYYY-MM-DD
+function formatSimpleDate(isoString) {
+    if (!isoString) return '—';
+    try {
+        const date = new Date(isoString);
+        if (isNaN(date.getTime())) return '—';
+        const year = date.getFullYear();
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const day = date.getDate().toString().padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    } catch (e) {
+        console.error("Error formatting simple date:", e);
+        return '—';
+    }
+}
+
+// Helper function to format date-time to YYYY-MM-DD HH:MM
+function formatSimpleDateTime(isoString) {
+    if (!isoString) return '—';
+    try {
+        const date = new Date(isoString);
+        if (isNaN(date.getTime())) return '—';
+        const year = date.getFullYear();
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const day = date.getDate().toString().padStart(2, '0');
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return `${year}-${month}-${day} ${hours}:${minutes}`;
+    } catch (e) {
+        console.error("Error formatting simple date-time:", e);
+        return '—';
+    }
+}
+
+function formatInputDateTime(dateString) {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    const pad = (n) => n.toString().padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function formatInputDate(dateString) {
+    if (!dateString) return '';
+    const date = new Date(dateString);
+    const pad = (n) => n.toString().padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function formatCurrency(amount) {
+    if (!amount) return '';
+    return parseFloat(amount).toFixed(2);
+}
+
+
+async function populateCampaignAccordion(campaignChannelId) {
+    const accordionContainer = document.getElementById('campaignDetailsAccordion');
+    accordionContainer.innerHTML = ''; // Clear previous items
+
+    if (!campaignChannelId) {
+        accordionContainer.innerHTML = '<p class="text-muted small">No campaign selected or no data available for an accordion view.</p>';
+        return;
+    }
+
+    try {
+        const response = await fetch(`/channels/campaign-channel/${campaignChannelId}/data/`); // This fetches specific CC data
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+        const data = await response.json(); // This is data for the accordion like { campaign_channel: {}, deal: {}, ... }
+        // console.log("Accordion Data for CC ID " + campaignChannelId + ":", data);
+
+        if (!data || !data.campaign_channel) {
+            accordionContainer.innerHTML = '<p class="text-muted small">No detailed data found for this campaign selection.</p>';
+            return;
+        }
+
+        const ccData = data.campaign_channel; // This is CampaignChannel specific data
+        const campaignData = data.campaign;   // This is Campaign data
+        const dealData = data.deal;           // This is Deal data for this CC
+        const videoDeliveryData = data.video_delivery; // VD for this CC
+        const paymentData = data.payment;       // Payment for this CC
+        const channelPk = document.querySelector('.slide-panel').getAttribute('data-channel-id');
+
+        let accordionHTML = '';
+        // --- START OF ACCORDION HTML (Same as your previous correct version with unique IDs) ---
+        // 1. Campaign Details (Informational)
+        if (campaignData) {
+            accordionHTML += `
+            <div class="accordion-item">
+                <h2 class="accordion-header" id="headingCampaignDynamic-${ccData.id}">
+                    <button class="accordion-button collapsed py-2 px-3 text-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCampaignDynamic-${ccData.id}" aria-expanded="false" aria-controls="collapseCampaignDynamic-${ccData.id}">
+                        Campaign: ${campaignData.name || 'Details'} (Stage: ${ccData.stage || 'N/A'})
+                    </button>
+                </h2>
+                <div id="collapseCampaignDynamic-${ccData.id}" class="accordion-collapse collapse" aria-labelledby="headingCampaignDynamic-${ccData.id}" data-bs-parent="#campaignDetailsAccordion">
+                    <div class="accordion-body py-2 px-3 small">
+                        <div class="row row-cols-1 row-cols-md-3 g-2 align-items-center">
+                            <div>
+                                <div class="text-muted small mb-1">Campaign Name</div>
+                                <div class="fw-semibold">${campaignData.name || '—'}</div>
+                            </div>
+                            <div>
+                                <div class="text-muted small mb-1">Current Stage</div>
+                                <div class="fw-semibold">${ccData.stage || '—'}</div>
+                            </div>
+                            <div>
+                                <div class="text-muted small mb-1">Added to Campaign</div>
+                                <div class="fw-semibold">${formatSimpleDateTime(ccData.created_at)}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            `;
+        }
+
+       // 2. Onboarding
+       accordionHTML += `
+       <div class="accordion-item">
+           <h2 class="accordion-header" id="headingOnboardingDynamic-${ccData.id}">
+               <button class="accordion-button collapsed py-2 px-3 text-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOnboardingDynamic-${ccData.id}" aria-expanded="false" aria-controls="collapseOnboardingDynamic-${ccData.id}">
+                   Onboarding Stage Data
+               </button>
+           </h2>
+           <div id="collapseOnboardingDynamic-${ccData.id}" class="accordion-collapse collapse" aria-labelledby="headingOnboardingDynamic-${ccData.id}" data-bs-parent="#campaignDetailsAccordion">
+               <div class="accordion-body small">
+                   <div class="row g-3">
+                       <div class="col-md-4">
+                           <label class="form-label small">Onboarding Date
+                               <input type="date" id="acc-onboarding-date-${ccData.id}" class="form-control form-control-sm" value="${formatInputDate(ccData.onboarding_date)}">
+                           </label>
+                       </div>
+                       <div class="col-md-4">
+                           <label class="form-label small">Deal Type
+                               <select id="acc-deal-type-${ccData.id}" class="form-select form-select-sm">
+                                   <option value="">Select...</option>
+                                   <option value="fixed" ${dealData?.deal_type?.toLowerCase() === 'fixed' ? 'selected' : ''}>Fixed</option>
+                                   <option value="slab" ${dealData?.deal_type?.toLowerCase() === 'slab' ? 'selected' : ''}>Slab</option>
+                                   <option value="fixed_affiliate" ${dealData?.deal_type?.toLowerCase() === 'fixed_affiliate' ? 'selected' : ''}>Fixed + Affiliate</option>
+                                   <option value="slab_affiliate" ${dealData?.deal_type?.toLowerCase() === 'slab_affiliate' ? 'selected' : ''}>Slab + Affiliate</option>
+                               </select>
+                           </label>
+                       </div>
+                       <div class="col-md-4">
+                           <label class="form-label small">Deal Stage
+                               <select id="acc-deal-stage-${ccData.id}" class="form-select form-select-sm">
+                                   <option value="Accepted" ${dealData?.deal_stage === 'Accepted' ? 'selected' : ''}>Accepted</option>
+                                   <option value="Lead" ${dealData?.deal_stage === 'Lead' ? 'selected' : ''}>Lead</option>
+                                   <option value="Contacted" ${dealData?.deal_stage === 'Contacted' ? 'selected' : ''}>Contacted</option>
+                                   <option value="Negotiating" ${dealData?.deal_stage === 'Negotiating' ? 'selected' : ''}>Negotiating</option>
+                                   <option value="Deal Made" ${dealData?.deal_stage === 'Deal Made' ? 'selected' : ''}>Deal Made</option>
+                               </select>
+                           </label>
+                       </div>
+       
+                       <div class="col-md-6">
+                           <label class="form-label small">Slab Structure (JSON)
+                               <textarea id="acc-slab-structure-${ccData.id}" class="form-control form-control-sm" rows="2">${dealData?.slab_structure || ''}</textarea>
+                           </label>
+                       </div>
+                       <div class="col-md-3">
+                           <label class="form-label small">Guaranteed Amount ($)
+                               <input type="number" id="acc-guaranteed-amount-${ccData.id}" class="form-control form-control-sm" value="${formatCurrency(dealData?.guaranteed_amount)}" step="0.01">
+                           </label>
+                       </div>
+                       <div class="col-md-3">
+                           <label class="form-label small">Affiliate Commission (%)
+                               <input type="number" id="acc-affiliate-commission-${ccData.id}" class="form-control form-control-sm" value="${dealData?.affiliate_commission || ''}" min="0" max="100" step="0.01">
+                           </label>
+                       </div>
+                   </div>
+       
+                   <div class="mt-3 text-end">
+                       <button type="button" class="btn btn-sm btn-outline-primary" onclick="handleAccordionUpdate(this)" data-section="onboarding" data-campaign-channel-id="${ccData.id}" data-channel-pk="${channelPk}">
+                           Update Onboarding
+                       </button>
+                   </div>
+               </div>
+           </div>
+       </div>
+       `;
+
+        // 3. Won
+        accordionHTML += `
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingWonDynamic-${ccData.id}">
+                <button class="accordion-button collapsed py-2 px-3 text-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseWonDynamic-${ccData.id}" aria-expanded="false" aria-controls="collapseWonDynamic-${ccData.id}">
+                    Won Stage Data
+                </button>
+            </h2>
+            <div id="collapseWonDynamic-${ccData.id}" class="accordion-collapse collapse" aria-labelledby="headingWonDynamic-${ccData.id}" data-bs-parent="#campaignDetailsAccordion">
+                <div class="accordion-body small">
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">Won Date</label>
+                            <input type="date" id="acc-won-date-${ccData.id}" class="form-control form-control-sm" value="${formatInputDate(ccData.won_date)}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">Committed Video Date</label>
+                            <input type="datetime-local" id="acc-committed-video-date-${ccData.id}" class="form-control form-control-sm" value="${formatInputDateTime(videoDeliveryData?.committed_video_date)}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">Views Target</label>
+                            <input type="number" id="acc-views-target-${ccData.id}" class="form-control form-control-sm" value="${videoDeliveryData?.views_target || ''}" min="0">
+                        </div>
+        
+                        <div class="col-12 mt-2">
+                            <strong class="small">Payment:</strong>
+                        </div>
+        
+                        <div class="col-sm-6 col-md-3">
+                            <label class="form-label small mb-1">Type</label>
+                            <select id="acc-payment-type-${ccData.id}" class="form-select form-select-sm">
+                                <option value="">Select...</option>
+                                <option value="Advance" ${paymentData?.payment_type === 'Advance' ? 'selected' : ''}>Advance</option>
+                                <option value="Full guaranteed paid" ${paymentData?.payment_type === 'Full guaranteed paid' ? 'selected' : ''}>Full Guaranteed Paid</option>
+                                <option value="Bonus paid" ${paymentData?.payment_type === 'Bonus paid' ? 'selected' : ''}>Bonus Paid</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <label class="form-label small mb-1">Amount ($)</label>
+                            <input type="number" id="acc-payment-amount-${ccData.id}" class="form-control form-control-sm" value="${formatCurrency(paymentData?.amount)}" step="0.01">
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <label class="form-label small mb-1">Paid Date</label>
+                            <input type="datetime-local" id="acc-payment-paid-date-${ccData.id}" class="form-control form-control-sm" value="${formatInputDateTime(paymentData?.paid_date)}">
+                        </div>
+                        <div class="col-sm-6 col-md-3">
+                            <label class="form-label small mb-1">Bank Details</label>
+                            <input type="text" id="acc-payment-bank-details-${ccData.id}" class="form-control form-control-sm" value="${paymentData?.bank_details || ''}">
+                        </div>
+                    </div>
+        
+                    <div class="text-end mt-3">
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="handleAccordionUpdate(this)" data-section="won" data-campaign-channel-id="${ccData.id}" data-channel-pk="${channelPk}">
+                            Update Won Stage
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+
+        // 4. Video Released
+        accordionHTML += `
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingVideoReleasedDynamic-${ccData.id}">
+                <button class="accordion-button collapsed py-2 px-3 text-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseVideoReleasedDynamic-${ccData.id}" aria-expanded="false" aria-controls="collapseVideoReleasedDynamic-${ccData.id}">
+                    Video Released Stage Data
+                </button>
+            </h2>
+            <div id="collapseVideoReleasedDynamic-${ccData.id}" class="accordion-collapse collapse" aria-labelledby="headingVideoReleasedDynamic-${ccData.id}" data-bs-parent="#campaignDetailsAccordion">
+                <div class="accordion-body small">
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">Video Released Date</label>
+                            <input type="datetime-local" id="acc-video-released-date-${ccData.id}" class="form-control form-control-sm" value="${formatInputDateTime(videoDeliveryData?.video_released_date)}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">YouTube Video ID</label>
+                            <input type="text" id="acc-video-youtube-id-${ccData.id}" class="form-control form-control-sm" maxlength="100" value="${videoDeliveryData?.video_released_youtube_id || ''}">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small mb-1">Views Achieved</label>
+                            <input type="number" id="acc-views-achieved-${ccData.id}" class="form-control form-control-sm" value="${videoDeliveryData?.views_achieved || ''}" min="0">
+                        </div>
+                    </div>
+
+                    <div class="text-end mt-3">
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="handleAccordionUpdate(this)" data-section="video_released" data-campaign-channel-id="${ccData.id}" data-channel-pk="${channelPk}">
+                            Update Video Released
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+
+        // 5. Released Video Reviewed
+        accordionHTML += `
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="headingReviewedDynamic-${ccData.id}">
+                <button class="accordion-button collapsed py-2 px-3 text-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseReviewedDynamic-${ccData.id}" aria-expanded="false" aria-controls="collapseReviewedDynamic-${ccData.id}">
+                    Released Video Reviewed Stage Data
+                </button>
+            </h2>
+            <div id="collapseReviewedDynamic-${ccData.id}" class="accordion-collapse collapse" aria-labelledby="headingReviewedDynamic-${ccData.id}" data-bs-parent="#campaignDetailsAccordion">
+                <div class="accordion-body small">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="acc-extra-amount-applicable-${ccData.id}" ${ccData.extra_amount_applicable ? 'checked' : ''}>
+                                <label class="form-check-label" for="acc-extra-amount-applicable-${ccData.id}">
+                                    Extra Amount Applicable
+                                </label>
+                            </div>
+                        </div>
+        
+                        <div id="acc-extra-amount-fields-container-${ccData.id}" class="row g-3 mt-1" style="display: ${ccData.extra_amount_applicable ? 'flex' : 'none'};">
+                            <div class="col-md-4">
+                                <label class="form-label small">Extra Paid Amount ($)
+                                    <input type="number" id="acc-extra-paid-amount-${ccData.id}" class="form-control form-control-sm" value="${formatCurrency(paymentData?.extra_paid_amount)}" step="0.01">
+                                </label>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Extra Amount Paid Date
+                                    <input type="date" id="acc-extra-paid-date-${ccData.id}" class="form-control form-control-sm" value="${formatInputDate(paymentData?.extra_amount_paid_date)}">
+                                </label>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small">Extra Payment Remarks
+                                    <input type="text" id="acc-extra-paid-remarks-${ccData.id}" class="form-control form-control-sm" value="${paymentData?.extra_payment_remarks || ''}">
+                                </label>
+                            </div>
+                        </div>
+        
+                        <div class="col-md-12">
+                            <label class="form-label small">Video Performance Remarks
+                                <textarea id="acc-video-performance-remarks-${ccData.id}" class="form-control form-control-sm" rows="2">${videoDeliveryData?.video_performance_remarks || ''}</textarea>
+                            </label>
+                        </div>
+                    </div>
+        
+                    <div class="mt-3 text-end">
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="handleAccordionUpdate(this)" data-section="video_reviewed" data-campaign-channel-id="${ccData.id}" data-channel-pk="${channelPk}">
+                            Update Video Reviewed
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;        
+
+        // 6. Not Interested
+        accordionHTML += `
+        <div class="accordion-item">
+                    <h2 class="accordion-header" id="headingNotInterestedDynamic-${ccData.id}">
+                        <button class="accordion-button collapsed py-2 px-3 text-sm" type="button" data-bs-toggle="collapse" data-bs-target="#collapseNotInterestedDynamic-${ccData.id}" aria-expanded="false" aria-controls="collapseNotInterestedDynamic-${ccData.id}">
+                            Not Interested Stage Data
+                </button>
+            </h2>
+                    <div id="collapseNotInterestedDynamic-${ccData.id}" class="accordion-collapse collapse" aria-labelledby="headingNotInterestedDynamic-${ccData.id}" data-bs-parent="#campaignDetailsAccordion">
+                <div class="accordion-body small">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                                    <label class="form-label small">Reason
+                                        <select id="acc-not-interested-reason-${ccData.id}" class="form-select form-select-sm">
+                                            <option value="">Select...</option>
+                                            <option value="Costly" ${ccData.not_interested_reason === 'Costly' ? 'selected' : ''}>Costly</option>
+                                            <option value="Fake views" ${ccData.not_interested_reason === 'Fake views' ? 'selected' : ''}>Fake views</option>
+                                            <option value="Not responding" ${ccData.not_interested_reason === 'Not responding' ? 'selected' : ''}>Not responding</option>
+                                            <option value="Invalid channel" ${ccData.not_interested_reason === 'Invalid channel' ? 'selected' : ''}>Invalid channel</option>
+                                        </select>
+                            </label>
+                        </div>
+                        <div class="col-md-6">
+                                    <label class="form-label small">Deal Stage (if applicable)
+                                        <select id="acc-not-interested-deal-stage-${ccData.id}" class="form-select form-select-sm">
+                                            <option value="">N/A</option>
+                                            <option value="Rejected" ${dealData?.deal_stage === 'Rejected' ? 'selected' : ''}>Rejected</option>
+                                            <option value="Lead" ${dealData?.deal_stage === 'Lead' ? 'selected' : ''}>Lead</option>
+                                            <option value="Contacted" ${dealData?.deal_stage === 'Contacted' ? 'selected' : ''}>Contacted</option>
+                                        </select>
+                            </label>
+                        </div>
+                                <div id="acc-not-interested-costly-fields-${ccData.id}" class="row g-2" style="display: ${ccData.not_interested_reason === 'Costly' ? 'contents' : 'none'};">
+                                    <div class="col-md-4">
+                                        <label class="form-label small">Deal Type (Costly)
+                                            <select id="acc-ni-deal-type-${ccData.id}" class="form-select form-select-sm">
+                                                <option value="">Select...</option>
+                                                <option value="fixed" ${dealData?.deal_type === 'fixed' ? 'selected' : ''}>Fixed</option>
+                                                <option value="slab" ${dealData?.deal_type === 'slab' ? 'selected' : ''}>Slab</option>
+                                            </select>
+                                </label>
+                            </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small">Guaranteed Amount (Costly)
+                                            <input type="number" id="acc-ni-guaranteed-amount-${ccData.id}" class="form-control form-control-sm" value="${formatCurrency(dealData?.guaranteed_amount)}" step="0.01">
+                                </label>
+                            </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small">Slab Structure (Costly)
+                                            <textarea id="acc-ni-slab-structure-${ccData.id}" class="form-control form-control-sm" rows="1">${dealData?.slab_structure || ''}</textarea>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-2 text-end">
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="handleAccordionUpdate(this)" data-section="not_interested" data-campaign-channel-id="${ccData.id}" data-channel-pk="${channelPk}">Update Not Interested</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+        
+        // --- END OF ACCORDION HTML ---
+        accordionContainer.innerHTML = accordionHTML;
+
+        // Add event listeners for dynamic content within accordion (e.g., checkboxes)
+        // These need to be added *after* accordionHTML is injected into the DOM.
+        if (document.getElementById(`acc-extra-amount-applicable-${ccData.id}`)) {
+            document.getElementById(`acc-extra-amount-applicable-${ccData.id}`).addEventListener('change', function(e) {
+                document.getElementById(`acc-extra-amount-fields-container-${ccData.id}`).style.display = e.target.checked ? 'contents' : 'none';
+            });
+        }
+        if (document.getElementById(`acc-not-interested-reason-${ccData.id}`)) {
+            document.getElementById(`acc-not-interested-reason-${ccData.id}`).addEventListener('change', function(e) {
+                document.getElementById(`acc-not-interested-costly-fields-${ccData.id}`).style.display = e.target.value === 'Costly' ? 'contents' : 'none';
+            });
+        }
+
+
+        // Initialize collapse for dynamically added items
+        var newCollapseElements = accordionContainer.querySelectorAll('.collapse');
+        newCollapseElements.forEach(function(collapseEl) {
+            new bootstrap.Collapse(collapseEl, { toggle: false });
+        });
+
+    } catch (error) {
+        console.error('Error populating campaign accordion:', error);
+        accordionContainer.innerHTML = `<p class="text-danger small">Error loading campaign details for accordion: ${error.message}</p>`;
+    }
+}
+
+async function handleAccordionUpdate(buttonElement) {
+    const section = buttonElement.dataset.section;
+    const campaignChannelId = buttonElement.dataset.campaignChannelId; // This is CampaignChannel.id
+    const channelPk = buttonElement.dataset.channelPk; // This is SearchResult.id
+
+    // ... (payload construction as before, ensuring unique IDs `acc-field-${campaignChannelId}` are used)
+    let payload = { updated_section: section }; // campaign_channel_id and channel_pk are in URL
+
+    if (section === 'onboarding') {
+        payload.onboarding_date = document.getElementById(`acc-onboarding-date-${campaignChannelId}`).value || null;
+        payload.deal_type = document.getElementById(`acc-deal-type-${campaignChannelId}`).value || null; // Sends backend key e.g. 'fixed'
+        payload.deal_stage = document.getElementById(`acc-deal-stage-${campaignChannelId}`).value || null;
+        payload.guaranteed_amount = document.getElementById(`acc-guaranteed-amount-${campaignChannelId}`).value || null;
+        payload.slab_structure = document.getElementById(`acc-slab-structure-${campaignChannelId}`).value || null;
+        payload.affiliate_commission = document.getElementById(`acc-affiliate-commission-${campaignChannelId}`).value || null;
+    } else if (section === 'won') {
+        payload.won_date = document.getElementById(`acc-won-date-${campaignChannelId}`).value || null;
+        payload.committed_video_date = document.getElementById(`acc-committed-video-date-${campaignChannelId}`).value || null;
+        payload.views_target = document.getElementById(`acc-views-target-${campaignChannelId}`).value || null;
+        payload.payment_data = {
+            id: document.getElementById(`acc-payment-id-${campaignChannelId}`).value || null,
+            payment_type: document.getElementById(`acc-payment-type-${campaignChannelId}`).value || null,
+            amount: document.getElementById(`acc-payment-amount-${campaignChannelId}`).value || null,
+            paid_date: document.getElementById(`acc-payment-paid-date-${campaignChannelId}`).value || null,
+            bank_details: document.getElementById(`acc-payment-bank-details-${campaignChannelId}`).value || null,
+        };
+    } else if (section === 'video_released') {
+        payload.video_released_date = document.getElementById(`acc-video-released-date-${campaignChannelId}`).value || null;
+        payload.video_released_youtube_id = document.getElementById(`acc-video-youtube-id-${campaignChannelId}`).value || null;
+        payload.views_achieved = document.getElementById(`acc-views-achieved-${campaignChannelId}`).value || null;
+    } else if (section === 'video_reviewed') {
+        payload.extra_amount_applicable = document.getElementById(`acc-extra-amount-applicable-${campaignChannelId}`).checked;
+        if (payload.extra_amount_applicable) {
+            payload.extra_paid_amount = document.getElementById(`acc-extra-paid-amount-${campaignChannelId}`).value || null;
+            payload.extra_paid_amount_date = document.getElementById(`acc-extra-paid-date-${campaignChannelId}`).value || null;
+            payload.extra_paid_remarks = document.getElementById(`acc-extra-paid-remarks-${campaignChannelId}`).value || "";
+        }
+        payload.video_performance_remarks = document.getElementById(`acc-video-performance-remarks-${campaignChannelId}`).value || "";
+    } else if (section === 'not_interested') {
+        payload.not_interested_reason = document.getElementById(`acc-not-interested-reason-${campaignChannelId}`).value || null;
+        payload.deal_stage = document.getElementById(`acc-not-interested-deal-stage-${campaignChannelId}`).value || null;
+        if (payload.not_interested_reason === 'Costly') {
+            payload.deal_type = document.getElementById(`acc-ni-deal-type-${campaignChannelId}`).value || null; // Sends backend key
+            payload.guaranteed_amount = document.getElementById(`acc-ni-guaranteed-amount-${campaignChannelId}`).value || null;
+            payload.slab_structure = document.getElementById(`acc-ni-slab-structure-${campaignChannelId}`).value || null;
+        }
+    } else {
+        alert('Unknown section for update.'); return;
+    }
+    // ... (rest of AJAX call to `/channels/${channelPk}/campaign-channel/${campaignChannelId}/update-section/`)
+    console.log("Sending ACCORDION update payload:", payload);
+    buttonElement.disabled = true;
+    buttonElement.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Updating...';
+    const updateUrl = `/channels/${channelPk}/campaign-channel/${campaignChannelId}/update-section/`;
+
+    try {
+        const response = await fetch(updateUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+            body: JSON.stringify(payload)
+        });
+        const responseData = await response.json();
+        if (!response.ok) { throw new Error(responseData.error || responseData.message || `Failed to update ${section} details`); }
+
+        const successToast = new bootstrap.Toast(document.getElementById('save-success-toast'));
+        document.querySelector('#save-success-toast .toast-body').innerHTML = `<i class="fas fa-check-circle me-2"></i>${section.replace(/_/g, ' ')} data updated successfully!`;
+        successToast.show();
+
+        // --- CRITICAL: Refresh main panel data and accordion ---
+        // 1. Re-fetch the entire channel's details to get the absolute latest state for everything.
+        const freshChannelDetailsResponse = await fetch(`/channels/${channelPk}/details/`);
+        if (freshChannelDetailsResponse.ok) {
+            window.loadedChannelData = await freshChannelDetailsResponse.json(); // Update global state
+
+            // 2. Determine which campaign is currently selected in the main dropdown
+            const currentCampaignsSelect = document.getElementById('current-campaigns');
+            const selectedCampaignIdInDropdown = currentCampaignsSelect.value;
+
+            if (selectedCampaignIdInDropdown && window.loadedChannelData.all_campaign_data && window.loadedChannelData.all_campaign_data[selectedCampaignIdInDropdown]) {
+                const campaignDataForSelectedDropdownCampaign = window.loadedChannelData.all_campaign_data[selectedCampaignIdInDropdown];
+                
+                // 3. Repopulate the main panel's stage-specific forms (#onboarding-stage-fields etc.)
+                //    using the fresh data for the campaign currently selected in the dropdown.
+                document.getElementById('campaign-stage').value = campaignDataForSelectedDropdownCampaign.stage || 'Lead';
+                populateStageFields(campaignDataForSelectedDropdownCampaign); // This function populates the main panel forms
+                document.getElementById('campaign-stage').dispatchEvent(new Event('change')); // Ensure visibility of correct main form
+
+                // 4. Repopulate the accordion for the campaign that was just updated via accordion button.
+                //    This ensures the accordion itself also shows fresh data.
+                //    The campaignChannelId variable here is the one that was just updated.
+                await populateCampaignAccordion(campaignChannelId);
+            } else {
+                 // If no campaign is selected in dropdown, or data is missing, still refresh accordion for the updated one.
+                await populateCampaignAccordion(campaignChannelId);
+                // And clear/reset main panel stage forms
+                document.getElementById('campaign-stage').value = 'Lead';
+                populateStageFields(null);
+                document.getElementById('campaign-stage').dispatchEvent(new Event('change'));
+            }
+        } else {
+            console.error("Failed to refresh channel details after accordion update. Main panel forms might be stale.");
+            // Still try to refresh the accordion for the updated item
+            await populateCampaignAccordion(campaignChannelId);
+        }
+        // --- END CRITICAL REFRESH ---
+
+    } catch (error) { // ... (error handling) ...
+        console.error(`Error updating ${section} details:`, error);
+        alert(`Failed to update ${section} details: ${error.message}`);
+    } finally { // ... (button reset) ...
+        buttonElement.disabled = false;
+        const sectionTitle = section.replace(/_/g, ' ');
+        buttonElement.innerHTML = `Update ${sectionTitle.charAt(0).toUpperCase() + sectionTitle.slice(1)}`;
+    }
+}
+
+async function saveChannelDetails() {
+    // ... (existing setup: get channelId, saveButton state) ...
+    const panel = document.querySelector('.slide-panel');
+    const channelId = panel.getAttribute('data-channel-id'); // PK
+    const saveButton = panel.querySelector('.slide-panel-footer .btn-primary');
+    saveButton.disabled = true;
+    saveButton.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...';
+
+    const selectedCampaignId = document.getElementById('current-campaigns').value; // ID of campaign context for stage data
+    const campaignStageFromDropdown = document.getElementById('campaign-stage').value; // Stage selected in main dropdown
+
+    let channelData = {
+        // Details Tab (General channel info)
+        channel_email: document.getElementById('modal-channel-email').value.trim(),
+        email_status: document.getElementById('modal-email-status').value || null,
+        is_eligible: document.getElementById('modal-eligibility').value === 'true',
+        is_relevant: document.getElementById('modal-relevance').value === 'true',
+        relevant_category: document.getElementById('modal-category').value || null,
+
+        // Campaign Assignments
+        campaign_ids: Array.from(document.getElementById('modal-campaigns').selectedOptions).map(o => o.value),
+        
+        // Context for the stage-specific data being saved by this main operation
+        selected_campaign_id_for_update: selectedCampaignId || null,
+        campaign_stage: campaignStageFromDropdown, // The stage selected in the #campaign-stage dropdown
+    };
+
+    // Collect stage-specific data ONLY for the campaign_stage selected in the main dropdown
+    if (selectedCampaignId) { // Only collect stage data if a campaign context is selected
+        if (campaignStageFromDropdown === 'Onboarding') {
+            channelData.onboarding_date = document.getElementById('onboarding-date').value || null;
+            
+            // Map deal type display value from main panel to backend key
+            const mainPanelDealTypeSelect = document.getElementById('deal-type');
+            const selectedDealText = mainPanelDealTypeSelect.value; // e.g., "Fixed+Affiliate Commission"
+            const dealTextToBackendKeyMap = {
+                'Fixed': 'fixed',
+                'Slab': 'slab',
+                'Fixed+Affiliate Commission': 'fixed_affiliate',
+                'Slab + Affiliate Commission': 'slab_affiliate'
+            };
+            channelData.deal_type = dealTextToBackendKeyMap[selectedDealText] || null; // Use the mapped backend key
+
+            channelData.deal_stage = document.getElementById('deal-stage').value || null;
+            channelData.guaranteed_amount = document.getElementById('guaranteed-amount').value || null;
+            channelData.slab_structure = document.getElementById('slab-structure').value || null;
+            channelData.affiliate_commission = document.getElementById('affiliate-commission').value || null;
+        } else if (campaignStageFromDropdown === 'Won') {
+            channelData.won_date = document.getElementById('won-date').value || null;
+            channelData.committed_video_date = document.getElementById('committed-video-date').value || null;
+            channelData.views_target = document.getElementById('views-target').value || null;
+            channelData.payment_data = { // Collect from main panel's payment fields
+                id: document.getElementById('payment-id-input').value || null,
+                payment_type: document.getElementById('payment-type-input').value,
+                amount: document.getElementById('payment-amount-input').value,
+                paid_date: document.getElementById('payment-paid-date-input').value || null,
+                bank_details: document.getElementById('payment-bank-details-input').value
+            };
+        } else if (campaignStageFromDropdown === 'Video released') {
+            channelData.video_released_date = document.getElementById('video-released-date-outcome').value || null;
+            channelData.video_released_youtube_id = document.getElementById('video-youtube-id-outcome').value || null;
+            channelData.views_achieved = document.getElementById('views-achieved-outcome').value || null;
+        } else if (campaignStageFromDropdown === 'Released Video Reviewed') {
+             // video outcome data is part of this stage's form
+            channelData.video_released_date = document.getElementById('video-released-date-outcome').value || null;
+            channelData.video_released_youtube_id = document.getElementById('video-youtube-id-outcome').value || null;
+            channelData.views_achieved = document.getElementById('views-achieved-outcome').value || null;
+            channelData.video_remarks = document.getElementById('video-remarks').value || null;
+
+            channelData.extra_amount_applicable = document.getElementById('extra-amount-applicable').checked;
+            if (channelData.extra_amount_applicable) {
+                channelData.extra_paid_amount = document.getElementById('extra-paid-amount').value || null;
+                channelData.extra_paid_amount_date = document.getElementById('extra-paid-amount-date').value || null;
+                channelData.extra_paid_remarks = document.getElementById('extra-paid-remarks').value || null;
+            }
+        } else if (campaignStageFromDropdown === 'Not Interested') {
+            channelData.not_interested_reason = document.getElementById('not-interested-reason').value || null;
+            if (channelData.not_interested_reason === 'Costly') {
+                channelData.deal_stage = document.getElementById('not-interested-deal-stage').value || null;
+                channelData.deal_type = document.getElementById('not-interested-deal-type').value || null; // backend key
+                channelData.guaranteed_amount = document.getElementById('not-interested-guaranteed-amount').value || null;
+                channelData.slab_structure = document.getElementById('not-interested-slab-structure').value || null;
+                // channelData.affiliate_commission should not be relevant here for NI Costly
+            } else { // If not costly, still send deal_stage if selected
+                 channelData.deal_stage = document.getElementById('not-interested-deal-stage').value || null;
+            }
+        }
+    }
+    console.log("Sending MAIN save payload:", channelData);
+
+    try {
+        const response = await fetch(`/channels/${channelId}/update/`, { // This calls channel_update_json
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+            body: JSON.stringify(channelData)
+        });
+        const responseData = await response.json(); // Changed 'data' to 'responseData' to avoid conflict
+        if (!response.ok) { throw new Error(responseData.message || responseData.error || 'Failed to update details'); }
+
+        // On successful main save, close panel and reload list page
+        closePanel();
+        window.location.reload();
+
+    } catch (error) { // ... (error handling) ...
+        console.error('Error saving channel details:', error);
+        alert('Failed to update details: ' + error.message);
+    } finally { // ... (button reset) ...
+        saveButton.disabled = false;
+        saveButton.innerHTML = 'Save Changes';
+    }
+}
+
+// Helper to populate stage-specific fields
+function populateStageFields(campaignData) {
+    // Clear all fields first
+    document.getElementById('deal-type').value = '';
+    document.getElementById('guaranteed-amount').value = '';
+
+    document.getElementById('committed-video-date').value = '';
+    document.getElementById('views-target').value = '';
+
+    document.getElementById('extra-amount-applicable').checked = false;
+    document.getElementById('extra-paid-amount').value = '0';
+    document.getElementById('extra-paid-amount-date').value = '';
+    document.getElementById('extra-paid-remarks').value = '';
+    document.getElementById('video-remarks').value = '';
+    document.getElementById('extra-amount-fields').style.display = 'none';
+
+    // Clear single payment fields
+    document.getElementById('payment-id-input').value = '';
+    document.getElementById('payment-type-input').value = '';
+    document.getElementById('payment-amount-input').value = '0.00';
+    document.getElementById('payment-paid-date-input').value = '';
+    document.getElementById('payment-bank-details-input').value = '';
+    
+    // Clear Video Outcome fields (if they are separate, or part of VideoDelivery)
+    const videoReleasedDateOutcome = document.getElementById('video-released-date-outcome'); // Check if this ID exists
+    if(videoReleasedDateOutcome) videoReleasedDateOutcome.value = '';
+    const videoYoutubeIdOutcome = document.getElementById('video-youtube-id-outcome');
+    if(videoYoutubeIdOutcome) videoYoutubeIdOutcome.value = '';
+    const viewsAchievedOutcome = document.getElementById('views-achieved-outcome');
+    if(viewsAchievedOutcome) viewsAchievedOutcome.value = '';
+
+
+    if (!campaignData) {
+        console.log("No campaign data provided to populateStageFields, fields cleared.");
+        return;
+    }
+    console.log("Populating stage fields with data:", campaignData);
+
+    // Set onboarding date if available
+    if (campaignData.onboarding_date) {
+        document.getElementById('onboarding-date').value = campaignData.onboarding_date;
+    }
+    // Set won date if available
+    if (campaignData.won_date) {
+        document.getElementById('won-date').value = campaignData.won_date;
+    }
+
+    // Handle deal information for Onboarding stage
+    if (campaignData.stage === 'Onboarding') {
+        const deal = campaignData.deal; // Get the deal object from the fetched data
+        console.log("Populating Onboarding deal information:", deal);
+
+        const dealTypeSelect = document.getElementById('deal-type');
+        const guaranteedAmountInput = document.getElementById('guaranteed-amount');
+        const slabStructureInput = document.getElementById('slab-structure');
+        const affiliateCommissionInput = document.getElementById('affiliate-commission');
+        const dealStageSelect = document.getElementById('deal-stage'); // Added deal stage
+
+        if (deal) {
+            // If a deal exists, populate the fields
+            const dealTypeMap = {
+                'fixed': 'Fixed',
+                'slab': 'Slab',
+                'fixed_affiliate': 'Fixed+Affiliate Commission',
+                'slab_affiliate': 'Slab + Affiliate Commission'
+            };
+            // Removed redundant declaration of dealTypeMap here
+            //const backendDealTypeKey = deal.deal_type; // e.g., 'slab'
+            const backendDealTypeKey = (deal.deal_type || '').trim().toLowerCase(); // e.g., 'slab'
+            const targetOptionText = dealTypeMap[backendDealTypeKey]; // e.g., 'Slab'
+
+            if (dealTypeSelect) {
+                 console.log(`Populating Deal Type. Backend Key: '${backendDealTypeKey}', Target Option Text: '${targetOptionText}'`);
+                 let valueSet = false;
+                 for (let i = 0; i < dealTypeSelect.options.length; i++) {
+                     // Compare against the option's text content OR its value if they are the same
+                     if (dealTypeSelect.options[i].text === targetOptionText || dealTypeSelect.options[i].value === targetOptionText) {
+                         dealTypeSelect.selectedIndex = i; // More direct way to select
+                         valueSet = true;
+                         console.log(`Successfully selected option: Text='${dealTypeSelect.options[i].text}', Value='${dealTypeSelect.options[i].value}'`);
+                         break;
+                     }
+                 }
+                 if (!valueSet) {
+                     console.warn(`Failed to find option with text/value '${targetOptionText}' in deal-type dropdown. Current options:`);
+                     for (let i = 0; i < dealTypeSelect.options.length; i++) {
+                         console.log(`- Option ${i}: Text='${dealTypeSelect.options[i].text}', Value='${dealTypeSelect.options[i].value}'`);
+                     }
+                     dealTypeSelect.value = ''; // Reset to the default empty option
+                 }
+            }
+
+            if (dealStageSelect) {
+                dealStageSelect.value = deal.deal_stage || 'Accepted'; // Populate deal stage
+            }
+
+            if (guaranteedAmountInput) {
+                guaranteedAmountInput.value = deal.guaranteed_amount || '';
+            }
+
+            if (slabStructureInput && deal.deal_type && deal.deal_type.includes('slab')) {
+                slabStructureInput.value = deal.slab_structure || '';
+            } else if (slabStructureInput) {
+                slabStructureInput.value = ''; // Clear if not a slab deal
+            }
+
+            if (affiliateCommissionInput && deal.deal_type && deal.deal_type.includes('affiliate')) {
+                affiliateCommissionInput.value = deal.affiliate_commission || '';
+            } else if (affiliateCommissionInput) {
+                affiliateCommissionInput.value = ''; // Clear if not an affiliate deal
+            }
+
+            // Trigger change on deal type to show/hide relevant fields
+            if (dealTypeSelect) {
+                dealTypeSelect.dispatchEvent(new Event('change'));
+            }
+
+        } else {
+            // If no deal exists, clear the fields
+            if (dealTypeSelect) dealTypeSelect.value = '';
+            if (dealStageSelect) dealStageSelect.value = 'Accepted'; // Default for new deal
+            if (guaranteedAmountInput) guaranteedAmountInput.value = '';
+            if (slabStructureInput) slabStructureInput.value = '';
+            if (affiliateCommissionInput) affiliateCommissionInput.value = '';
+            // Trigger change on deal type to hide fields
+            if (dealTypeSelect) {
+                 dealTypeSelect.dispatchEvent(new Event('change'));
+            }
+        }
+    } else if (campaignData.stage === 'Won') {
+        // Populate VideoDelivery commitment fields if available
+        if (campaignData.video_delivery) {
+            document.getElementById('committed-video-date').value = campaignData.video_delivery.committed_video_date ? formatToDateTimeLocal(campaignData.video_delivery.committed_video_date) : '';
+            document.getElementById('views-target').value = campaignData.video_delivery.views_target || '';
+            // Populate VideoDelivery outcome fields (if they are part of VideoDelivery model and shown in Won stage)
+            // These IDs might be different if they are in a separate "Video Outcome" section
+            if(videoReleasedDateOutcome) videoReleasedDateOutcome.value = campaignData.video_delivery.video_released_date ? formatToDateTimeLocal(campaignData.video_delivery.video_released_date) : '';
+            if(videoYoutubeIdOutcome) videoYoutubeIdOutcome.value = campaignData.video_delivery.video_released_youtube_id || '';
+            if(viewsAchievedOutcome) viewsAchievedOutcome.value = campaignData.video_delivery.views_achieved || '';
+        } else {
+            document.getElementById('committed-video-date').value = '';
+            document.getElementById('views-target').value = '';
+            if(videoReleasedDateOutcome) videoReleasedDateOutcome.value = '';
+            if(videoYoutubeIdOutcome) videoYoutubeIdOutcome.value = '';
+            if(viewsAchievedOutcome) viewsAchievedOutcome.value = '';
+        }
+
+        // Populate Single Payment fields
+        if (campaignData.payment) {
+            document.getElementById('payment-id-input').value = campaignData.payment.id || '';
+            document.getElementById('payment-type-input').value = campaignData.payment.payment_type || '';
+            document.getElementById('payment-amount-input').value = campaignData.payment.amount || '0.00';
+            document.getElementById('payment-paid-date-input').value = campaignData.payment.paid_date ? formatToDateTimeLocal(campaignData.payment.paid_date) : formatToDateTimeLocal(new Date().toISOString());
+            document.getElementById('payment-bank-details-input').value = campaignData.payment.bank_details || '';
+        } else {
+             document.getElementById('payment-paid-date-input').value = formatToDateTimeLocal(new Date().toISOString()); // Default for new payment
+        }
+
+
+    } else if (campaignData.stage === 'Video released') {
+         // Populate VideoDelivery outcome fields
+        if (campaignData.video_delivery) {
+            if(videoReleasedDateOutcome) videoReleasedDateOutcome.value = campaignData.video_delivery.video_released_date ? formatToDateTimeLocal(campaignData.video_delivery.video_released_date) : '';
+            if(videoYoutubeIdOutcome) videoYoutubeIdOutcome.value = campaignData.video_delivery.video_released_youtube_id || '';
+            if(viewsAchievedOutcome) viewsAchievedOutcome.value = campaignData.video_delivery.views_achieved || '';
+        } else {
+            if(videoReleasedDateOutcome) videoReleasedDateOutcome.value = '';
+            if(videoYoutubeIdOutcome) videoYoutubeIdOutcome.value = '';
+            if(viewsAchievedOutcome) viewsAchievedOutcome.value = '';
+        }
+    } else if (campaignData.stage === 'Released Video Reviewed') {
+        const extraApplicable = campaignData.extra_amount_applicable || false;
+        document.getElementById('extra-amount-applicable').checked = extraApplicable;
+        document.getElementById('extra-paid-amount').value = campaignData.extra_paid_amount || '0';
+        document.getElementById('extra-paid-amount-date').value = campaignData.extra_paid_amount_date || '';
+            document.getElementById('extra-paid-remarks').value = campaignData.extra_paid_remarks || '';
+            document.getElementById('video-remarks').value = campaignData.video_remarks || '';
+            document.getElementById('extra-amount-fields').style.display = extraApplicable ? 'block' : 'none';
+            if(viewsAchievedOutcome && campaignData.video_delivery) viewsAchievedOutcome.value = campaignData.video_delivery.views_achieved || ''; // Assuming views_achieved is on video_delivery
+        }
+    }
+
+
+
+    // Setup email-related event handlers for the panel
+
+
+
+    function setupPanelEmailHandlers() {
+    const emailInput = document.getElementById('modal-channel-email');
+    const emailStatusSelect = document.getElementById('modal-email-status');
+    const clearEmailBtn = document.getElementById('clear-email-btn');
+    const toggleNotFoundBtn = document.getElementById('toggle-not-found-btn');
+
+    emailInput.addEventListener('input', function() {
+        updatePanelEmailStatus(this.value.trim(), emailStatusSelect.value);
+    });
+
+    clearEmailBtn.addEventListener('click', function() {
+        emailInput.value = '';
+        updatePanelEmailStatus('', emailStatusSelect.value); // Update status based on empty email
+    });
+
+    toggleNotFoundBtn.addEventListener('click', function() {
+        if (emailStatusSelect.value === 'Not found') {
+            // If currently Not Found, reset based on email presence
+            updatePanelEmailStatus(emailInput.value.trim(), ''); // Pass empty status to re-evaluate
+        } else {
+            // Set to Not Found
+            emailStatusSelect.value = 'Not found';
+            emailStatusSelect.disabled = false; // Ensure it's editable
+        }
+    });
+}
+
+function formatToDateTimeLocal(isoString) {
+    if (!isoString) return "";
+    try {
+        const date = new Date(isoString);
+        if (isNaN(date.getTime())) return "";
+        const year = date.getFullYear();
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const day = date.getDate().toString().padStart(2, '0');
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+        return `${year}-${month}-${day}T${hours}:${minutes}`;
+    } catch (e) {
+        console.error("Error formatting date for datetime-local:", e);
+        return "";
+    }
+}
+
+// Function to update email status display in the panel
+function updatePanelEmailStatus(email, status) {
+    const emailStatusSelect = document.getElementById('modal-email-status');
+    if (!email && status !== 'Not found') {
+        emailStatusSelect.value = ''; // Clear status when email is empty and not marked 'Not found'
+        emailStatusSelect.disabled = true; // Disable the dropdown
+    } else if (status === 'Not found') {
+        emailStatusSelect.value = 'Not found';
+        emailStatusSelect.disabled = false; // Allow changing from 'Not found'
+    } else if (email) {
+        emailStatusSelect.value = 'Available'; // Set to Available when email exists
+        emailStatusSelect.disabled = true; // Keep disabled as it's automatic based on presence
+    } else {
+         emailStatusSelect.value = ''; // Default to Not Set if status is null/undefined
+         emailStatusSelect.disabled = true;
+    }
+}
+
+// Function to fetch and update campaign details (stage, deal info)
+async function updateCampaignDetailsView(channelPk, campaignId) {
+    const campaignStageSelect = document.getElementById('campaign-stage');
+    const stageFieldsContainer = document.querySelector('.stage-fields-container');
+
+    // Clear existing stage fields and set stage to default
+    campaignStageSelect.value = 'Lead';
+    Array.from(stageFieldsContainer.querySelectorAll('.stage-fields')).forEach(el => el.style.display = 'none');
+
+    if (!campaignId) {
+        console.log("No campaign selected, clearing stage info.");
+        campaignStageSelect.dispatchEvent(new Event('change')); // Ensure correct fields are hidden
+        return; // Exit if no campaign is selected
+    }
+
+    console.log(`Fetching details for campaign ID: ${campaignId} for channel PK: ${channelPk}`);
+    try {
+        const initialData = window.loadedChannelData; // Assuming initial data is stored globally
+        let campaignData = null;
+        
+        if (initialData && initialData.all_campaign_data && initialData.all_campaign_data[campaignId]) {
+            campaignData = initialData.all_campaign_data[campaignId];
+            console.log("Using campaign data for selected campaign:", campaignData);
+        } else {
+            console.log("No data found for selected campaign, using default stage.");
+            campaignData = { stage: 'Lead' };
+        }
+
+        console.log('Received campaign-specific data:', campaignData);
+
+        if (campaignData) {
+            campaignStageSelect.value = campaignData.stage || 'Lead';
+            // Trigger change to show correct fields based on fetched data
+            campaignStageSelect.dispatchEvent(new Event('change'));
+            // Populate stage-specific fields with fetched data
+            populateStageFields(campaignData);
+        }
+    } catch (error) {
+        console.error('Error updating campaign details view:', error);
+        campaignStageSelect.value = 'Lead';
+        campaignStageSelect.dispatchEvent(new Event('change'));
+        populateStageFields(null);
+    }
+}
+
+// Show channel details in the slide panel
+async function showChannelDetails(channelId) { // Use channel.id (PK)
+    console.log(`Showing details for channel ID (PK): ${channelId}`); // Debug log
+    const panel = document.querySelector('.slide-panel');
+    const overlay = document.querySelector('.slide-panel-overlay');
+    const panelBody = document.querySelector('.slide-panel-body');
+    const originalContent = panelBody.innerHTML; // Store original structure for restoration
+
+    // Ensure panel and overlay exist
+    if (!panel || !overlay || !panelBody) {
+        console.error('Slide panel elements not found!');
+        return;
+    }
+
+    // Show loading state inside the body
+    panelBody.innerHTML = `
+        <div class="loading-state">
+            <div class="spinner-border spinner-border-sm" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <span>Fetching channel details...</span>
+        </div>
+    `;
+
+    // Show panel and overlay
+    overlay.classList.add('active');
+    panel.classList.add('active');
+    document.body.style.overflow = 'hidden'; // Prevent background scrolling
+    panel.setAttribute('data-channel-id', channelId); // Store PK
+
+    try {
+        // Fetch data - Construct URL carefully. Use Django URL tag if possible in production.
+        // For now, assuming a simple structure. Ensure this matches your urls.py
+        const detailsUrl = `/channels/${channelId}/details/`;
+        console.log(`Fetching from URL: ${detailsUrl}`); // Debug log
+
+        const response = await fetch(detailsUrl); // GET request by default
+        if (!response.ok) {
+            const errorText = await response.text(); // Get error text from response body
+            throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
+        }
+        const data = await response.json();
+        window.loadedChannelData = data; // Store globally for mock campaign detail fetching
+        console.log('Received channel data:', data); // Debug log
+
+        // Restore original panel body structure before populating
+        // Find the form within the original content to preserve it
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = originalContent;
+        const formElement = tempDiv.querySelector('#channel-details-form');
+        if (formElement) {
+            panelBody.innerHTML = ''; // Clear loading state
+            panelBody.appendChild(formElement); // Append the original form structure
+        } else {
+            console.error('Could not find #channel-details-form in original panel content.');
+            // Fallback: might need to manually recreate the structure or reload the template snippet
+             panelBody.innerHTML = '<div class="error-state"><p>Error restoring panel structure.</p></div>';
+             return;
+        }
+
+
+        // --- Populate Details Tab ---
+        document.getElementById('modal-channel-name').textContent = data.channel_name || 'N/A';
+        document.getElementById('modal-channel-id').textContent = data.channel_id || 'N/A';
+        const channelUrlEl = document.getElementById('modal-channel-url');
+        const channelUrl = data.channel_custom_url || data.get_youtube_url; // Use custom or default URL
+        channelUrlEl.href = channelUrl || '#';
+        channelUrlEl.textContent = channelUrl ? channelUrl.replace(/^https?:\/\//, '') : 'N/A'; // Display cleaner URL
+        document.getElementById('modal-channel-description').value = data.channel_description || '';
+
+        // Update channel metrics with proper null checks and formatting
+        const subscriberCount = data.subscriber_count ? parseInt(data.subscriber_count).toLocaleString() : 'N/A';
+        const videosCount = data.videos_count_last_month ? parseInt(data.videos_count_last_month).toLocaleString() : 'N/A';
+        document.getElementById('modal-subscribers').textContent = subscriberCount;
+        document.getElementById('modal-videos-count').textContent = videosCount;
+
+        const avgViews = data.avg_views_last_month ? parseInt(data.avg_views_last_month).toLocaleString() : 'N/A';
+        const medianViews = data.median_views ? parseInt(data.median_views).toLocaleString() : 'N/A';
+        document.getElementById('modal-avg-views').textContent = avgViews;
+        document.getElementById('modal-median-views').textContent = medianViews;
+
+        const cvRatio = data.comments_views_ratio !== null && data.comments_views_ratio !== undefined ? 
+            parseFloat(data.comments_views_ratio).toFixed(2) : 'N/A';
+        document.getElementById('modal-cv-ratio').textContent = cvRatio;
+
+        // Debug log to check values
+        console.log('Channel Metrics:', {
+            subscriberCount,
+            videosCount,
+            avgViews,
+            medianViews,
+            cvRatio,
+            rawData: {
+                subscriber_count: data.subscriber_count,
+                videos_count_last_month: data.videos_count_last_month,
+                avg_views_last_month: data.avg_views_last_month,
+                median_views: data.median_views,
+                comments_views_ratio: data.comments_views_ratio
+            }
+        });
+
+        document.getElementById('modal-channel-email').value = data.channel_email || '';
+        updatePanelEmailStatus(data.channel_email, data.email_status); // Update status display
+
+        document.getElementById('modal-eligibility').value = data.is_eligible ? 'true' : 'false';
+        document.getElementById('modal-relevance').value = data.is_relevant ? 'true' : 'false';
+
+        const ineligibleRow = document.getElementById('ineligible-reason-row');
+        const notRelevantRow = document.getElementById('not-relevant-reason-row');
+        if (!data.is_eligible) {
+            // Show whenever channel is not eligible
+            console.log(data.ineligible_reason);
+            const reason = data.ineligible_reason || 'Channel does not meet eligibility criteria';
+            // Use the actual reason if available, otherwise use default message
+            ineligibleRow.style.display = 'block';
+            document.getElementById('modal-ineligible-reason').textContent = reason;
+        } else {
+            ineligibleRow.style.display = 'none';
+        }
+        if (!data.is_relevant && data.not_relevant_reason) {
+            notRelevantRow.style.display = 'block';
+            document.getElementById('modal-not-relevant-reason').textContent = data.not_relevant_reason;
+        } else {
+            notRelevantRow.style.display = 'none';
+        }
+
+        document.getElementById('modal-video-title').textContent = data.latest_video?.title || 'N/A'; // Assuming nested structure
+        document.getElementById('modal-video-published-at').textContent = formatDateTime(data.latest_video?.published_at); // Assuming nested structure
+
+        document.getElementById('modal-country').textContent = data.channel_country || 'N/A';
+        document.getElementById('modal-language').textContent = data.channel_language || 'N/A';
+        document.getElementById('modal-category').value = data.relevant_category || '';
+        document.getElementById('modal-updated-at').textContent = formatDateTime(data.updated_at);
+
+        // --- Populate Campaigns Tab ---
+        const campaignsSelect = document.getElementById('modal-campaigns'); // Multi-select for assignment
+        const currentCampaignsSelect = document.getElementById('current-campaigns'); // Single-select for viewing details
+
+        currentCampaignsSelect.innerHTML = ''; // Clear previous options
+        Array.from(campaignsSelect.options).forEach(option => option.selected = false); // Clear selections in the assignment dropdown
+
+        // Add a placeholder/default option for the single-select dropdown
+        const placeholderOption = document.createElement('option');
+        placeholderOption.value = "";
+        placeholderOption.textContent = "Select a campaign...";
+        placeholderOption.disabled = true; // Disable it initially
+        currentCampaignsSelect.appendChild(placeholderOption);
+
+        let firstAssociatedCampaignId = null;
+
+        if (data.campaigns && data.campaigns.length > 0) {
+            data.campaigns.forEach((campaignId, index) => {
+                // Mark as selected in the assignment (multi-select) dropdown
+                const assignmentOption = campaignsSelect.querySelector(`option[value="${campaignId}"]`);
+                if (assignmentOption) {
+                    assignmentOption.selected = true;
+                }
+
+                // Populate the new single-select dropdown
+                const currentCampaignOption = document.createElement('option');
+                currentCampaignOption.value = campaignId;
+                currentCampaignOption.textContent = assignmentOption ? assignmentOption.textContent : `Campaign ${campaignId}`;
+                currentCampaignsSelect.appendChild(currentCampaignOption);
+
+                if (index === 0) { // Store the first associated campaign ID
+                    firstAssociatedCampaignId = campaignId;
+                }
+            });
+            placeholderOption.textContent = "Select campaign to view details..."; // Change placeholder text
+        } else {
+            placeholderOption.textContent = 'No campaigns associated';
+            placeholderOption.disabled = false; // Make it selectable if no other options
+        }
+
+        // Select the first associated campaign in the new dropdown by default, or the placeholder
+        currentCampaignsSelect.value = firstAssociatedCampaignId || "";
+        if (currentCampaignsSelect.value) {
+             placeholderOption.disabled = true; // Keep placeholder disabled if a campaign is selected
+        } else {
+             placeholderOption.selected = true; // Select placeholder if no campaign selected
+             placeholderOption.disabled = false; // Allow selecting placeholder if nothing else is there
+        }
+
+        // Populate accordion for the initially selected campaign
+        if (firstAssociatedCampaignId && data.all_campaign_data && data.all_campaign_data[firstAssociatedCampaignId]) {
+            const firstCampaignChannelId = data.all_campaign_data[firstAssociatedCampaignId].campaign_channel_id;
+            if (firstCampaignChannelId) {
+                await populateCampaignAccordion(firstCampaignChannelId);
+            } else {
+                await populateCampaignAccordion(null); // Clear accordion if no cc_id
+            }
+        } else {
+            await populateCampaignAccordion(null); // No campaign associated, clear accordion
+        }
+
+        // Populate campaign stage info based on the initially loaded data (which corresponds to the first campaign or is null)
+        const campaignStageSelect = document.getElementById('campaign-stage');
+        if (data.campaign_data) {
+            campaignStageSelect.value = data.campaign_data.stage || 'Lead';
+            populateStageFields(data.campaign_data);
+        } else {
+            campaignStageSelect.value = 'Lead'; // Default if no campaign data
+            populateStageFields(null); // Clear fields
+        }
+        campaignStageSelect.dispatchEvent(new Event('change')); // Ensure correct fields are shown/hidden initially
+
+
+        // Add event listener to the new single-select dropdown
+        currentCampaignsSelect.removeEventListener('change', handleCampaignSelectionChange); // Remove previous listener if any
+        currentCampaignsSelect.addEventListener('change', handleCampaignSelectionChange);
+
+
+        // Setup other event listeners after content is populated
+        setupPanelEmailHandlers();
+        setupCampaignStageHandlers(); // Ensure this is called after populating
+        setupCampaignAssignmentHandlers(); // Add this call for the new buttons
+        // setupPaymentEntryHandlers(); // No longer needed for single payment
+
+        // Update tags
+        const tagsContainer = document.getElementById('modal-channel-tags');
+        tagsContainer.innerHTML = ''; // Clear existing tags
+        if (data.tags && data.tags.length > 0) {
+            data.tags.forEach(tag => {
+                const tagElement = document.createElement('span');
+                tagElement.className = 'badge bg-secondary';
+                tagElement.textContent = tag;
+                tagsContainer.appendChild(tagElement);
+            });
+        } else {
+            tagsContainer.innerHTML = '<span class="text-muted">No tags available</span>';
+        }
+
+        // Update about section
+        const aboutContainer = document.getElementById('modal-channel-about');
+        aboutContainer.innerHTML = ''; // Clear existing content
+        if (data.about && data.about.trim()) {
+            aboutContainer.textContent = data.about;
+            aboutContainer.className = 'text-muted small'; // Normal styling
+        } else {
+            aboutContainer.innerHTML = '<span class="text-muted">No description available</span>';
+        }
+
+
+    } catch (error) {
+        console.error('Error fetching channel details:', error);
+        // Display error state in the panel body
+        panelBody.innerHTML = `
+            <div class="error-state">
+                <p>Error loading channel details.</p>
+                <p class="text-muted small">${error.message}</p>
+                 <button type="button" class="btn btn-sm btn-outline-secondary mt-2" onclick="showChannelDetails('${channelId}')">Retry</button>
+            </div>
+        `;
+    }
+}
+
+// Handler for when the selected campaign changes
+async function handleCampaignSelectionChange(event) {
+    const selectedCampaignId = event.target.value;
+    const panel = document.querySelector('.slide-panel');
+    const channelPk = panel.getAttribute('data-channel-id');
+
+    if (!channelPk) {
+        console.error("Could not find channel PK on panel.");
+        await populateCampaignAccordion(null); // Clear accordion if channelPk is missing
+        return;
+    }
+
+    // First, update the stage-specific forms and other general campaign details
+    // updateCampaignDetailsView will handle populating stage forms based on window.loadedChannelData
+    await updateCampaignDetailsView(channelPk, selectedCampaignId);
+
+    // Now, specifically update the accordion based on the selected campaign's channel_id
+    if (selectedCampaignId && window.loadedChannelData && window.loadedChannelData.all_campaign_data && window.loadedChannelData.all_campaign_data[selectedCampaignId]) {
+        const campaignChannelId = window.loadedChannelData.all_campaign_data[selectedCampaignId].campaign_channel_id;
+        if (campaignChannelId) {
+            await populateCampaignAccordion(campaignChannelId);
+        } else {
+            console.warn(`No campaign_channel_id found for selected campaign ID: ${selectedCampaignId}`);
+            await populateCampaignAccordion(null); // Clear accordion
+        }
+    } else {
+        // No campaign selected (e.g., "Select a campaign..." option) or data missing
+        await populateCampaignAccordion(null); // Clear accordion
+    }
+}
+
+// Close the panel
+function closePanel() {
+    console.log('Closing panel'); // Debug log
+    const panel = document.querySelector('.slide-panel');
+    const overlay = document.querySelector('.slide-panel-overlay');
+    if (panel && overlay) {
+        panel.classList.remove('active');
+        overlay.classList.remove('active');
+        document.body.style.overflow = ''; // Restore background scrolling
+        window.loadedChannelData = null; // Clear stored data on close
+    } else {
+        console.error('Could not find panel or overlay to close.');
+    }
+}
+
+// Setup campaign stage visibility handlers
+function setupCampaignStageHandlers() {
+    const campaignStageSelect = document.getElementById('campaign-stage');
+    const wonFields = document.getElementById('won-stage-fields');
+    const releasedFields = document.getElementById('video-released-fields');
+    const reviewedFields = document.getElementById('video-reviewed-fields');
+    const onboardingFields = document.getElementById('onboarding-stage-fields');
+    const notInterestedFields = document.getElementById('not-interested-fields');
+
+    const extraApplicableCheckbox = document.getElementById('extra-amount-applicable');
+    const extraFields = document.getElementById('extra-amount-fields');
+
+    function toggleStageFields() {
+        // Hide all first
+        if(wonFields) wonFields.style.display = 'none';
+        if(releasedFields) releasedFields.style.display = 'none';
+        if(reviewedFields) reviewedFields.style.display = 'none';
+        if(extraFields) extraFields.style.display = 'none';
+        if(onboardingFields) onboardingFields.style.display = 'none';
+        if(notInterestedFields) notInterestedFields.style.display = 'none';
+
+        const selectedStage = campaignStageSelect.value;
+
+        if (selectedStage === 'Not Interested') {
+            if(notInterestedFields) {
+                notInterestedFields.style.display = 'block';
+                
+                // Setup reason handler
+                const notInterestedReason = document.getElementById('not-interested-reason');
+                const costlyDealFields = document.getElementById('costly-deal-fields');
+                
+                if (notInterestedReason && costlyDealFields) {
+                    notInterestedReason.addEventListener('change', function() {
+                        costlyDealFields.style.display = this.value === 'Costly' ? 'block' : 'none';
+                    });
+                    
+                    // Trigger change event to set initial state
+                    notInterestedReason.dispatchEvent(new Event('change'));
+                }
+
+                // Setup deal type handler
+                const dealTypeSelect = document.getElementById('not-interested-deal-type');
+                if (dealTypeSelect) {
+                    dealTypeSelect.addEventListener('change', function() {
+                        const selectedType = this.value;
+                        const slabContainer = document.getElementById('not-interested-slab-structure-container');
+                        const affiliateContainer = document.getElementById('not-interested-affiliate-commission-container');
+
+                        if (slabContainer) slabContainer.style.display = 'none';
+                        if (affiliateContainer) affiliateContainer.style.display = 'none';
+
+                        switch(selectedType) {
+                            case 'Slab':
+                                if (slabContainer) slabContainer.style.display = 'block';
+                                break;
+                            case 'Fixed+Affiliate Commission':
+                                if (affiliateContainer) affiliateContainer.style.display = 'block';
+                                break;
+                            case 'Slab + Affiliate Commission':
+                                if (slabContainer) slabContainer.style.display = 'block';
+                                if (affiliateContainer) affiliateContainer.style.display = 'block';
+                                break;
+                        }
+                    });
+                }
+            }
+        } else if (selectedStage === 'Won') {
+            if(wonFields) wonFields.style.display = 'block';
+            const today = new Date().toISOString().split('T')[0];
+            const wonDateInput = document.getElementById('won-date');
+            if (wonDateInput && !wonDateInput.value) {
+                wonDateInput.value = today;
+            }
+            const paymentPaidDateInput = document.getElementById('payment-paid-date-input');
+            if (paymentPaidDateInput && !paymentPaidDateInput.value) {
+                paymentPaidDateInput.value = formatToDateTimeLocal(new Date().toISOString());
+            }
+            const videoReleasedDateWonInput = document.getElementById('video-released-date');
+            if (videoReleasedDateWonInput && !videoReleasedDateWonInput.value) {
+                videoReleasedDateWonInput.value = formatToDateTimeLocal(new Date().toISOString());
+            }
+
+        } else if (selectedStage === 'Onboarding') {
+            if (onboardingFields) {
+                onboardingFields.style.display = 'block';
+                const today = new Date().toISOString().split('T')[0];
+                document.getElementById('onboarding-date').value = today;
+                setupDealTypeHandler();
+            }
+
+        } else if (selectedStage === 'Video released') {
+            if(releasedFields) releasedFields.style.display = 'block';
+            const videoReleasedDateInput = document.getElementById('video-released-date-outcome');
+            if (videoReleasedDateInput && !videoReleasedDateInput.value) {
+                videoReleasedDateInput.value = formatToDateTimeLocal(new Date().toISOString());
+            }
+
+            } else if (selectedStage === 'Released Video Reviewed') {
+                if(reviewedFields) reviewedFields.style.display = 'block';
+                if (extraApplicableCheckbox) {
+                    if(extraFields) extraFields.style.display = extraApplicableCheckbox.checked ? 'block' : 'none';
+                }
+            } else if (selectedStage === 'Not Interested') {
+                if(notInterestedFields) {
+                    notInterestedFields.style.display = 'block';
+                    
+                    // Setup event handler for Not Interested reason dropdown
+                    const notInterestedReason = document.getElementById('not-interested-reason');
+                    const costlyDealFields = document.getElementById('costly-deal-fields');
+                    
+                    if (notInterestedReason && costlyDealFields) {
+                        notInterestedReason.addEventListener('change', function() {
+                            costlyDealFields.style.display = this.value === 'Costly' ? 'block' : 'none';
+                        });
+                        
+                        // Trigger change event to set initial state
+                        notInterestedReason.dispatchEvent(new Event('change'));
+                    }
+                }
+            }
+    }
+
+    // Rest of the function remains unchanged...
+    function setupDealTypeHandler() {
+        const dealTypeSelect = document.getElementById('deal-type');
+        if (!dealTypeSelect) return;
+
+        const newDealTypeSelect = dealTypeSelect.cloneNode(true);
+        dealTypeSelect.parentNode.replaceChild(newDealTypeSelect, dealTypeSelect);
+
+        newDealTypeSelect.addEventListener('change', function() {
+            const selectedType = this.value;
+            const slabContainer = document.getElementById('slab-structure-container');
+            const affiliateContainer = document.getElementById('affiliate-commission-container');
+            const guaranteedAmountContainer = document.querySelector('#guaranteed-amount').closest('.mb-3');
+
+            if (slabContainer) slabContainer.style.display = 'none';
+            if (affiliateContainer) affiliateContainer.style.display = 'none';
+            if (guaranteedAmountContainer) guaranteedAmountContainer.style.display = 'none';
+
+            if (guaranteedAmountContainer) guaranteedAmountContainer.style.display = 'block';
+
+            switch(selectedType) {
+                case 'Fixed':
+                    break;
+                case 'Slab':
+                    if (slabContainer) slabContainer.style.display = 'block';
+                    break;
+                case 'Fixed+Affiliate Commission':
+                    if (affiliateContainer) affiliateContainer.style.display = 'block';
+                    break;
+                case 'Slab + Affiliate Commission':
+                    if (slabContainer) slabContainer.style.display = 'block';
+                    if (affiliateContainer) affiliateContainer.style.display = 'block';
+                    break;
+            }
+        });
+
+        newDealTypeSelect.dispatchEvent(new Event('change'));
+    }
+
+    campaignStageSelect.addEventListener('change', toggleStageFields);
+
+    if (extraApplicableCheckbox) {
+        extraApplicableCheckbox.addEventListener('change', function() {
+            if(extraFields) extraFields.style.display = this.checked ? 'block' : 'none';
+        });
+    }
+
+    toggleStageFields();
+}
+
+// Function to set up toggle and save campaign assignment buttons
+function setupCampaignAssignmentHandlers() {
+    const toggleBtn = document.getElementById('toggleCampaignSection');
+    const campaignSection = document.getElementById('campaignAssignmentSection');
+    const saveCampaignsBtn = document.getElementById('saveCampaignsBtn');
+    
+    if (toggleBtn && campaignSection) {
+        toggleBtn.removeEventListener('click', toggleCampaignAssignmentVisibility);
+        toggleBtn.addEventListener('click', toggleCampaignAssignmentVisibility);
+    } else {
+        console.warn('Toggle button or campaign section not found for campaign assignment.');
+    }
+
+    if (saveCampaignsBtn && campaignSection) { 
+        saveCampaignsBtn.removeEventListener('click', handleSaveCampaignAssignments);
+        saveCampaignsBtn.addEventListener('click', handleSaveCampaignAssignments);
+    } else {
+        console.warn('Save button or campaign section not found for campaign assignment.');
+    }
+}
+
+// Named function for toggling visibility
+function toggleCampaignAssignmentVisibility() {
+    const campaignSection = document.getElementById('campaignAssignmentSection');
+    if (campaignSection) {
+        campaignSection.style.display = campaignSection.style.display === 'none' ? 'block' : 'none';
+    }
+}
+
+// Named function for handling save campaign assignments (using the main update endpoint)
+async function handleSaveCampaignAssignments() {
+    const panel = document.querySelector('.slide-panel');
+    const saveCampaignsBtn = document.getElementById('saveCampaignsBtn');
+    const campaignSection = document.getElementById('campaignAssignmentSection');
+
+    if (!panel || !saveCampaignsBtn || !campaignSection) {
+        console.error('Required elements not found for saving campaigns.');
+        alert('Error: UI elements missing. Please refresh.');
+        return;
+    }
+
+    const currentChannelId = panel.getAttribute('data-channel-id');
+    if (!currentChannelId) {
+        console.error('Channel ID not found for saving campaigns.');
+        alert('Error: Could not identify the channel. Please close and reopen the panel.');
+        return;
+    }
+
+    const selectedCampaigns = Array.from(document.getElementById('modal-campaigns').selectedOptions)
+        .map(opt => opt.value);
+
+    const payload = { campaign_ids: selectedCampaigns };
+
+    saveCampaignsBtn.disabled = true;
+    saveCampaignsBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Saving...';
+    let operationCompleted = false; 
+
+    try {
+        const response = await fetch(`/channels/${currentChannelId}/update/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken') 
+            },
+            body: JSON.stringify(payload) 
+        });
+
+        if (!response.ok) {
+            let errorText = `Server error: ${response.status} ${response.statusText}.`;
+            try {
+                const serverResponseText = await response.text();
+                errorText += ` Response: ${serverResponseText.substring(0, 300)}${serverResponseText.length > 300 ? '...' : ''}`;
+            } catch (textError) { errorText += ' Could not read response body.'; }
+            throw new Error(errorText);
+        }
+
+        const contentType = response.headers.get("content-type");
+        if (contentType && contentType.indexOf("application/json") !== -1) {
+            const responseData = await response.json();
+            if (responseData.success || response.status === 200) { 
+                operationCompleted = true;
+                if (campaignSection) campaignSection.style.display = 'none';
+                alert('Campaign assignments updated successfully!');
+                if (typeof showChannelDetails === 'function') {
+                    await showChannelDetails(currentChannelId); 
+                }
+            } else {
+                throw new Error(responseData.message || responseData.error || 'Failed to save campaign assignments (server indicated failure).');
+            }
+        } else {
+            const responseText = await response.text();
+             if (response.ok && !responseText.trim()) { 
+                 operationCompleted = true;
+                 if (campaignSection) campaignSection.style.display = 'none';
+                 alert('Campaign assignments updated successfully! (Empty response)');
+                 if (typeof showChannelDetails === 'function') {
+                     await showChannelDetails(currentChannelId);
+                 }
+             } else {
+                throw new Error('Received an unexpected response from the server. Expected JSON but got other content.');
+             }
+        }
+    } catch (error) {
+        operationCompleted = true;
+        let displayErrorMessage = error.message;
+        if (error.message.includes("<!DOCTYPE html")) {
+            displayErrorMessage = "Received HTML instead of JSON. This usually means a server-side error or incorrect endpoint.";
+        }
+        alert('Error: ' + displayErrorMessage);
+    } finally {
+        saveCampaignsBtn.disabled = false;
+        saveCampaignsBtn.innerHTML = '<i class="fas fa-save me-2"></i>Save Campaign Assignments';
+    }
+}
+
+// Initialize handlers when DOM is ready
+document.addEventListener('DOMContentLoaded', function() {
+    setupPanelEmailHandlers(); 
+    setupCampaignStageHandlers(); 
+    setupCampaignAssignmentHandlers();
+    // setupPaymentEntryHandlers(); // Not needed for single payment
+
+    const mainSaveButton = document.querySelector('.slide-panel-footer .btn-primary');
+    if (mainSaveButton) {
+        mainSaveButton.addEventListener('click', saveChannelDetails); 
+    }
+
+    const closeButton = document.querySelector('.slide-panel .close-panel');
+     if (closeButton) {
+         closeButton.addEventListener('click', closePanel); 
+     }
+
+    const overlayElement = document.querySelector('.slide-panel-overlay');
+    if (overlayElement) {
+        overlayElement.addEventListener('click', closePanel); 
+    }
+
+    const currentCampaignsDropdown = document.getElementById('current-campaigns');
+    if (currentCampaignsDropdown) {
+        currentCampaignsDropdown.addEventListener('change', handleCampaignSelectionChange);
+    }
+});
+
+</script>
+
+<script>
+// Helper function to get CSRF token from cookies
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+
+// Custom Tags Modal Functionality
+document.addEventListener('DOMContentLoaded', function() {
+    const customTagsModal = document.getElementById('customTagsModal');
+    const customTagsInput = document.getElementById('customTagsInput');
+    const addTagsBtn = document.getElementById('addTagsBtn');
+    const applyTagsBtn = document.getElementById('applyTagsBtn');
+    const selectedTagsContainer = document.getElementById('selectedTags');
+    let selectedTags = new Set();
+
+    // Function to add tags from input
+    function addTagsFromInput() {
+        const input = customTagsInput.value.trim();
+        if (!input) return;
+
+        // Split by comma and clean each tag
+        const tags = input.split(',').map(tag => tag.trim().toLowerCase()).filter(tag => tag);
+        
+        // Add each tag to the set
+        tags.forEach(tag => {
+            if (tag && !selectedTags.has(tag)) {
+                selectedTags.add(tag);
+            }
+        });
+
+        // Clear input and update display
+        customTagsInput.value = '';
+        updateTagsDisplay();
+    }
+
+    // Function to remove a tag
+    function removeTag(tag) {
+        selectedTags.delete(tag);
+        updateTagsDisplay();
+    }
+
+    // Function to update the tags display
+    function updateTagsDisplay() {
+        selectedTagsContainer.innerHTML = '';
+        selectedTags.forEach(tag => {
+            const tagElement = document.createElement('span');
+            tagElement.className = 'badge bg-primary me-2 mb-2';
+            tagElement.innerHTML = `
+                ${tag}
+                <button type="button" class="btn-close btn-close-white ms-2" 
+                        style="font-size: 0.5rem;" 
+                        onclick="removeTag('${tag}')"></button>
+            `;
+            selectedTagsContainer.appendChild(tagElement);
+        });
+    }
+
+    // Add tags when Add button is clicked
+    addTagsBtn.addEventListener('click', addTagsFromInput);
+
+    // Add tags when Enter is pressed
+    customTagsInput.addEventListener('keypress', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            addTagsFromInput();
+        }
+    });
+
+    // Handle Apply Tags button click
+    applyTagsBtn.addEventListener('click', async function() {
+        if (selectedTags.size === 0) {
+            alert('Please add at least one tag');
+            return;
+        }
+
+        try {
+            // Get current URL parameters
+            const urlParams = new URLSearchParams(window.location.search);
+            
+            const response = await fetch(`/channels/add-tags/?${urlParams.toString()}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    tags: Array.from(selectedTags)
+                })
+            });
+
+            const data = await response.json();
+
+            if (response.ok && data.success) {
+                // Close modal and reload page to refresh tags
+                const modal = bootstrap.Modal.getInstance(customTagsModal);
+                modal.hide();
+                window.location.reload();
+            } else {
+                throw new Error(data.error || 'Failed to add tags');
+            }
+        } catch (error) {
+            alert('Error: ' + error.message);
+        }
+    });
+
+    // Clear tags when modal is closed
+    customTagsModal.addEventListener('hidden.bs.modal', function() {
+        selectedTags.clear();
+        customTagsInput.value = '';
+        updateTagsDisplay();
+    });
+
+    // Make removeTag function globally available
+    window.removeTag = removeTag;
+});
+</script>
+
+<script>
+document.getElementById('saveTagsBtn').addEventListener('click', function() {
+    const tagsInput = document.getElementById('newTags');
+    const groupInput = document.getElementById('groupName');
+    const tags = tagsInput.value.split(',').map(tag => tag.trim()).filter(tag => tag);
+    const group = groupInput.value.trim();
+    
+    if (tags.length === 0) {
+        alert('Please enter at least one tag');
+        return;
+    }
+
+    fetch('/channels/add-tags/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: JSON.stringify({ 
+            tags: tags,
+            group: group || null
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('addTagsModal'));
+            modal.hide();
+            tagsInput.value = '';
+            groupInput.value = '';
+            window.location.reload();
+        } else {
+            throw new Error(data.error || 'Failed to add tags');
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Error adding tags: ' + error.message);
+    });
+});
+</script>
+{% endblock %}
+
+<style>
+/* Add this to your existing styles */
+.tag-option {
+    padding: 4px 8px;
+    font-size: 0.9rem;
+}
+
+#tags-filter {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+#tags-filter option {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 6px 8px;
+    border-bottom: 1px solid #eee;
+}
+
+#tags-filter option:hover {
+    background-color: #f8f9fa;
+}
+
+#tags-filter option:last-child {
+    border-bottom: none;
+}
+
+    .accordion-button {
+        padding: 0.25rem 0.75rem;
+        font-size: 0.875rem;
+    }
+    .accordion-body {
+        padding: 0.5rem 0.75rem;
+        font-size: 0.8rem;
+    }
+    .form-control.form-control-sm {
+        padding: 0.25rem 0.4rem;
+        font-size: 0.75rem;
+        height: auto;
+    }
+    
+</style>

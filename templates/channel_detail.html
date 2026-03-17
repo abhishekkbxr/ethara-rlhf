@@ -1,0 +1,351 @@
+{% extends 'base.html' %}
+
+{% load custom_filters %}
+
+{% block title %}{{ channel.channel_name }} - YouTube Channel Finder{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{% url 'core:dashboard' %}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'core:channels_list' %}">Channels</a></li>
+                <li class="breadcrumb-item active" aria-current="page">{{ channel.channel_name }}</li>
+            </ol>
+        </nav>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-8">
+        <div class="d-flex align-items-center">
+            <h1 class="mb-0">{{ channel.channel_name }}</h1>
+            <div class="ms-3">
+                {% if channel.is_eligible %}
+                <span class="badge bg-success">Eligible</span>
+                {% else %}
+                <span class="badge bg-danger" data-bs-toggle="tooltip" title="{{ channel.ineligible_reason }}">
+                    Not Eligible
+                </span>
+                {% endif %}
+                
+                {% if channel.is_relevant %}
+                <span class="badge bg-info">{{ channel.relevant_category }}</span>
+                {% else %}
+                <span class="badge bg-secondary" data-bs-toggle="tooltip" title="{{ channel.not_relevant_reason }}">
+                    Not Relevant
+                </span>
+                {% endif %}
+            </div>
+        </div>
+        <p class="lead mt-2">
+            <a href="https://www.youtube.com/channel/{{ channel.channel_id }}" target="_blank" class="text-decoration-none">
+                <i class="fab fa-youtube text-danger me-1"></i>View on YouTube
+            </a>
+            {% if channel.channel_custom_url %}
+            <span class="mx-2">|</span>
+            <a href="https://www.youtube.com/{{ channel.channel_custom_url }}" target="_blank" class="text-decoration-none">
+                <i class="fas fa-link me-1"></i>{{ channel.channel_custom_url }}
+            </a>
+            {% endif %}
+        </p>
+    </div>
+    <div class="col-md-4 text-md-end">
+        <div class="btn-group">
+            <a href="{% url 'core:refresh_channel' channel.id %}" class="btn btn-primary">
+                <i class="fas fa-sync-alt me-2"></i>Refresh Data
+            </a>
+            <button type="button" class="btn btn-success dropdown-toggle" data-bs-toggle="dropdown">
+                <i class="fas fa-plus me-2"></i>Add to Campaign
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                {% for campaign in all_campaigns %}
+                <li>
+                    <a class="dropdown-item" href="{% url 'core:add_channel_to_campaign' campaign.id channel.id %}">
+                        {{ campaign.name }}
+                    </a>
+                </li>
+                {% empty %}
+                <li>
+                    <span class="dropdown-item disabled">No campaigns available</span>
+                </li>
+                {% endfor %}
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <a class="dropdown-item" href="{% url 'core:campaign_create' %}">
+                        <i class="fas fa-plus-circle me-1"></i>Create New Campaign
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Channel Info -->
+    <div class="col-md-4 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-info-circle me-2"></i>Channel Information
+                </h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Channel ID</span>
+                        <span class="text-muted">{{ channel.channel_id }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Subscribers</span>
+                        <span class="fw-bold">{{ channel.subscriber_count|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Language</span>
+                        <span>{{ channel.channel_language|default:"Unknown" }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Country</span>
+                        <span>{{ channel.channel_country|default:"Unknown" }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Email</span>
+                        {% if channel.channel_email %}
+                        <span class="text-success">{{ channel.channel_email }}</span>
+                        {% else %}
+                        <span class="text-muted">Not available</span>
+                        {% endif %}
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Email Status</span>
+                        <span>{{ channel.email_status|default:"Not verified" }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Last Updated</span>
+                        <span>{{ channel.updated_at|date:"M d, Y" }}</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Channel Metrics -->
+    <div class="col-md-4 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-chart-line me-2"></i>Channel Metrics
+                </h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Videos (Last Month)</span>
+                        <span class="fw-bold">{{ channel.videos_count_last_month|default:"0" }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Average Views</span>
+                        <span class="fw-bold">{{ channel.avg_views_last_month|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Median Views</span>
+                        <span>{{ channel.median_views|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Maximum Views</span>
+                        <span>{{ channel.max_views|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>90th Percentile Views</span>
+                        <span>{{ channel.p90_views|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>30th Percentile Views</span>
+                        <span>{{ channel.p30_views|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Median Comments</span>
+                        <span>{{ channel.median_comments|intcomma }}</span>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span>Comments/Views Ratio</span>
+                        <span>{{ channel.comments_views_ratio|floatformat:4 }}</span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Campaign Info -->
+    <div class="col-md-4 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-bullhorn me-2"></i>Campaign Information
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if channel_campaigns %}
+                <ul class="list-group list-group-flush">
+                    {% for cc in channel_campaigns %}
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <a href="{% url 'core:campaign_detail' cc.campaign.id %}" class="fw-bold text-decoration-none">
+                                {{ cc.campaign.name }}
+                            </a>
+                            <span class="badge bg-primary">{{ cc.get_status_display }}</span>
+                        </div>
+                        <div class="small text-muted mt-1">Added on {{ cc.created_at|date:"M d, Y" }}</div>
+                        
+                        {% if cc.deal %}
+                        <div class="mt-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold">Deal</span>
+                                <span class="badge bg-success">{{ cc.deal.get_status_display }}</span>
+                            </div>
+                            <div class="small text-muted">Created on {{ cc.deal.created_at|date:"M d, Y" }}</div>
+                            <div class="mt-1">
+                                <strong>Amount:</strong> ${{ cc.deal.amount|floatformat:2 }}
+                                {% if cc.deal.payment_date %}
+                                <span class="mx-1">|</span>
+                                <strong>Payment:</strong> {{ cc.deal.payment_date|date:"M d, Y" }}
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
+                        
+                        {% if cc.video_deliveries.all %}
+                        <div class="mt-2">
+                            <div class="fw-bold">Video Deliveries</div>
+                            <ul class="list-unstyled ms-3 mt-1">
+                                {% for delivery in cc.video_deliveries.all %}
+                                <li class="mb-1">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <a href="{{ delivery.video_url }}" target="_blank" class="text-decoration-none">
+                                            <i class="fab fa-youtube text-danger me-1"></i>{{ delivery.title|truncatechars:30 }}
+                                        </a>
+                                        <span class="badge bg-{{ delivery.get_status_display|lower }}">
+                                            {{ delivery.get_status_display }}
+                                        </span>
+                                    </div>
+                                    <div class="small text-muted">
+                                        {% if delivery.published_at %}
+                                        Published: {{ delivery.published_at|date:"M d, Y" }}
+                                        {% else %}
+                                        Expected: {{ delivery.expected_publish_date|date:"M d, Y" }}
+                                        {% endif %}
+                                    </div>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <div class="text-center py-4">
+                    <div class="text-muted">
+                        <i class="fas fa-bullhorn fa-3x mb-3"></i>
+                        <p>This channel is not part of any campaign yet.</p>
+                        <button type="button" class="btn btn-primary" data-bs-toggle="dropdown">
+                            <i class="fas fa-plus me-2"></i>Add to Campaign
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-center">
+                            {% for campaign in all_campaigns %}
+                            <li>
+                                <a class="dropdown-item" href="{% url 'core:add_channel_to_campaign' campaign.id channel.id %}">
+                                    {{ campaign.name }}
+                                </a>
+                            </li>
+                            {% empty %}
+                            <li>
+                                <span class="dropdown-item disabled">No campaigns available</span>
+                            </li>
+                            {% endfor %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item" href="{% url 'core:campaign_create' %}">
+                                    <i class="fas fa-plus-circle me-1"></i>Create New Campaign
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Videos -->
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-video me-2"></i>Recent Videos
+                </h5>
+            </div>
+            <div class="card-body">
+                {% if videos %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Title</th>
+                                <th>Published</th>
+                                <th>Duration</th>
+                                <th>Views</th>
+                                <th>Comments</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for video in videos %}
+                            <tr>
+                                <td>
+                                    <a href="https://www.youtube.com/watch?v={{ video.video_id }}" target="_blank" class="text-decoration-none">
+                                        {{ video.title }}
+                                    </a>
+                                </td>
+                                <td>{{ video.published_at|date:"M d, Y" }}</td>
+                                <td>{{ video.duration_formatted }}</td>
+                                <td>{{ video.views|intcomma }}</td>
+                                <td>{{ video.comments|intcomma }}</td>
+                                <td>
+                                    <a href="https://www.youtube.com/watch?v={{ video.video_id }}" target="_blank" class="btn btn-sm btn-outline-primary">
+                                        <i class="fas fa-external-link-alt"></i>
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-4">
+                    <div class="text-muted">
+                        <i class="fas fa-video fa-3x mb-3"></i>
+                        <p>No videos available for this channel.</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Initialize tooltips
+        const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+        tooltipTriggerList.map(function(tooltipTriggerEl) {
+            return new bootstrap.Tooltip(tooltipTriggerEl);
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+
+{% block title %}Edit System Settings{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h2><i class="fas fa-cog me-2"></i> Edit System Settings: {{ language_name }}</h2>
+  <a href="{% url 'core:system_settings' %}" class="btn btn-outline-secondary">
+    <i class="fas fa-arrow-left me-1"></i> Back to Settings
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h5 class="card-title mb-0">Edit {{ language_name }} Settings</h5>
+  </div>
+  <div class="card-body">
+    <form id="editSettingsForm" method="POST" action="{% url 'core:edit_system_settings' settings.id %}">
+      {% csrf_token %}
+      
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Language</label>
+        <input type="text" class="form-control" value="{{ language_name }} ({{ settings.language }})" disabled>
+      </div>
+      
+      <div class="mb-3">
+        <label for="regions" class="form-label fw-semibold">Region</label>
+        <select id="regions" name="regions[]" multiple class="form-select">
+          <!-- Will be populated dynamically based on selected language -->
+        </select>
+        <small class="text-muted d-block mt-1">Hold Ctrl/Cmd to select multiple</small>
+      </div>
+      
+      <div class="mb-3">
+        <label for="days" class="form-label fw-semibold">Search Period (days)</label>
+        <select id="days" name="days[]" multiple class="form-select">
+          <option value="90" {% if 90 in settings.days %}selected{% endif %}>90 days</option>
+          <option value="180" {% if 180 in settings.days %}selected{% endif %}>180 days</option>
+          <option value="270" {% if 270 in settings.days %}selected{% endif %}>270 days</option>
+          <option value="365" {% if 365 in settings.days %}selected{% endif %}>365 days</option>
+        </select>
+        <small class="text-muted d-block mt-1">Hold Ctrl/Cmd to select multiple</small>
+      </div>
+      
+      <div class="mb-3">
+        <label for="max_results" class="form-label fw-semibold">Maximum Results</label>
+        <input type="number" id="max_results" name="max_results" class="form-control" 
+               min="10" max="500" value="{{ settings.max_results }}">
+      </div>
+      
+      <div class="mt-4">
+        <button type="submit" class="btn btn-primary">
+          <i class="fas fa-save me-1"></i> Save Settings
+        </button>
+        <a href="{% url 'core:system_settings' %}" class="btn btn-outline-secondary ms-2">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const regionsSelect = document.getElementById('regions');
+    
+    // All regions data
+    const allRegions = {{ all_regions|safe }};
+    
+    // Language-specific regions 
+    const languageRegions = {{ language_regions|safe }};
+    
+    // Selected regions
+    const selectedRegions = {{ regions|safe }};
+    
+    // Add "None" option
+    const noneOption = new Option("None", "");
+    regionsSelect.add(noneOption);
+    
+    // Add appropriate regions for this language first
+    const applicableRegionCodes = languageRegions.map(r => r.code);
+    
+    // Add applicable regions first
+    languageRegions.forEach(region => {
+      const option = new Option(region.name, region.code);
+      option.selected = selectedRegions.includes(region.code);
+      regionsSelect.add(option);
+    });
+    
+    // Add other regions
+    allRegions
+      .filter(region => !applicableRegionCodes.includes(region.code))
+      .forEach(region => {
+        const option = new Option(region.name, region.code);
+        option.selected = selectedRegions.includes(region.code);
+        regionsSelect.add(option);
+      });
+  });
+</script>
+{% endblock %} 

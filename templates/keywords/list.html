@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>Keyword Manager</h1>
+        <div>
+            <a href="{% url 'core:keyword_create' %}" class="btn btn-primary">
+                <i class="fas fa-plus"></i> Add Keyword
+            </a>
+            <a href="{% url 'core:keyword_group_list' %}" class="btn btn-secondary">
+                <i class="fas fa-layer-group"></i> Groups
+            </a>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-header">
+            <div class="d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">Filters</h5>
+                <a href="{% url 'core:keyword_list' %}" class="btn btn-sm btn-outline-secondary">Clear</a>
+            </div>
+        </div>
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-3">
+                    <label for="group" class="form-label">Group</label>
+                    <select id="group" name="group" class="form-select">
+                        <option value="">All Groups</option>
+                        {% for group in groups %}
+                        <option value="{{ group.id }}" {% if request.GET.group == group.id|stringformat:"s" %}selected{% endif %}>
+                            {{ group.name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="status" class="form-label">Status</label>
+                    <select id="status" name="status" class="form-select">
+                        <option value="">All Statuses</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="language" class="form-label">Language</label>
+                    <select id="language" name="language" class="form-select">
+                        <option value="">All Languages</option>
+                        {% for value, label in language_choices %}
+                        <option value="{{ value }}" {% if request.GET.language == value %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="fas fa-filter"></i> Filter
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">Keywords</h5>
+            <div>
+                <a href="{% url 'core:keyword_import' %}" class="btn btn-sm btn-success">
+                    <i class="fas fa-file-import"></i> Import
+                </a>
+                <a href="{% url 'core:keyword_template' %}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fas fa-file-download"></i> Template
+                </a>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Usecase</th>
+                            <th>Keyword Group</th>
+                            <th>Keyword</th>
+                            <th>Status</th>
+                            <th>Last Run</th>
+                            <th>Language</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for keyword in object_list %}
+                        <tr>
+                            <td>{{ keyword.use_case|default:"-" }}</td>
+                            <td>
+                                {% if keyword.group %}
+                                <span class="badge bg-primary">{{ keyword.group.name }}</span>
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td>{{ keyword.phrase }}</td>
+                            <td>
+                                <span class="badge bg-{% if keyword.status == 'active' %}success{% else %}secondary{% endif %}">
+                                    {{ keyword.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if keyword.last_run %}
+                                {{ keyword.last_run|date:"Y-m-d H:i" }}
+                                {% else %}
+                                Never
+                                {% endif %}
+                            </td>
+                            <td>{{ keyword.get_language_display }}</td>
+                            <td>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{% url 'core:keyword_edit' keyword.pk %}" class="btn btn-outline-primary" title="Edit">
+                                        <i class="fas fa-edit"></i>
+                                    </a>
+                                    <a href="{% url 'core:keyword_run' keyword.pk %}" class="btn btn-outline-success" title="Run Now">
+                                        <i class="fas fa-play"></i>
+                                    </a>
+                                    <a href="{% url 'core:keyword_executions' keyword.pk %}" class="btn btn-outline-info" title="View Executions">
+                                        <i class="fas fa-history"></i>
+                                    </a>
+                                    <a href="{% url 'core:keyword_delete' keyword.pk %}" class="btn btn-outline-danger" title="Delete">
+                                        <i class="fas fa-trash"></i>
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center">No keywords found</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if is_paginated %}
+            <nav aria-label="Page navigation">
+                <ul class="pagination justify-content-center mt-4">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                            Previous
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    {% for num in page_obj.paginator.page_range %}
+                    {% if page_obj.number == num %}
+                    <li class="page-item active"><a class="page-link" href="#">{{ num }}</a></li>
+                    {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                            {{ num }}
+                        </a>
+                    </li>
+                    {% endif %}
+                    {% endfor %}
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key,value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">
+                            Next
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

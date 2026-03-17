@@ -1,0 +1,595 @@
+{% load custom_filters %}
+{% block filter_form %}
+<!-- Filter Form -->
+<div class="card mb-5">
+    <div class="card-body pb-2">
+        <form method="GET" action="{% url 'core:channels_list' %}" class="filter-form">
+            <div class="row g-2 mb-2">
+                <!-- Sort options -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm filter-sort">
+                        <span class="input-group-text">Sort By</span>
+                        <select class="form-select form-select-sm" name="sort_by">
+                            <option value="updated_at" {% if request.GET.sort_by == 'updated_at' %}selected{% endif %}>Updated At</option>
+                            <option value="views" {% if request.GET.sort_by == 'views' %}selected{% endif %}>Views</option>
+                            {# Add other sort options as needed #}
+                        </select>
+                        <select class="form-select form-select-sm" name="sort_order">
+                            <option value="desc" {% if request.GET.sort_order == 'desc' %}selected{% endif %}>Desc</option>
+                            <option value="asc" {% if request.GET.sort_order == 'asc' %}selected{% endif %}>Asc</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- User filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">User</span>
+                        <select class="form-select form-select-sm" name="user">
+                            <option value="">All</option>
+                            {% for user in users %}
+                            <option value="{{ user.username }}" {% if request.GET.user == user.username %}selected{% endif %}>
+                                {{ user.username }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Batch ID filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm filter-batch">
+                        <span class="input-group-text">Batch</span>
+                        <input type="text" class="form-control form-control-sm" name="batch_id"
+                               placeholder="ID" value="{{ request.GET.batch_id|default:'' }}">
+                    </div>
+                </div>
+
+                <!-- Campaign filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm filter-campaign">
+                        <span class="input-group-text">Campaign</span>
+                        <select class="form-select form-select-sm" name="campaign_id">
+                            <option value="">All</option>
+                            <option value="-2" {% if request.GET.campaign_id == '-2' %}selected{% endif %}>Any campaign</option>
+                            <option value="-1" {% if request.GET.campaign_id == '-1' %}selected{% endif %}>No campaign</option>
+                            {# Assumes 'all_campaigns' and 'user' (for current_user) context variables #}
+                            {% if all_campaigns %}
+                            <optgroup label="My Campaigns">
+                                {% for campaign in all_campaigns %}
+                                    {% if campaign.owner_id == user.id %}
+                                    <option value="{{ campaign.id }}" {% if request.GET.campaign_id|stringformat:"s" == campaign.id|stringformat:"s" %}selected{% endif %}>
+                                        {{ campaign.name }}
+                                    </option>
+                                    {% endif %}
+                                {% endfor %}
+                            </optgroup>
+                            <optgroup label="Other Campaigns">
+                                {% for campaign in all_campaigns %}
+                                    {% if campaign.owner_id != user.id %}
+                                    <option value="{{ campaign.id }}" {% if request.GET.campaign_id|stringformat:"s" == campaign.id|stringformat:"s" %}selected{% endif %}>
+                                        {{ campaign.name }}
+                                    </option>
+                                    {% endif %}
+                                {% endfor %}
+                            </optgroup>
+                            {% endif %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Views filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Views</span>
+                        <input type="number" class="form-control form-control-sm" name="min_views" placeholder="Min" value="{{ request.GET.min_views|default:'' }}">
+                        <input type="number" class="form-control form-control-sm" name="max_views" placeholder="Max" value="{{ request.GET.max_views|default:'' }}">
+                    </div>
+                </div>
+
+                <!-- Subscribers filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Subscribers</span>
+                        <input type="number" class="form-control form-control-sm" name="min_subscribers" placeholder="Min" value="{{ request.GET.min_subscribers|default:'' }}">
+                        <input type="number" class="form-control form-control-sm" name="max_subscribers" placeholder="Max" value="{{ request.GET.max_subscribers|default:'' }}">
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="row g-2 mb-2">
+                <!-- Videos filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Videos</span>
+                        <input type="number" class="form-control form-control-sm" name="min_videos" placeholder="Min" value="{{ request.GET.min_videos|default:'' }}">
+                    </div>
+                </div>
+
+                <!-- CV Ratio filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">CV</span>
+                        <input type="number" class="form-control form-control-sm" name="min_cv_ratio" placeholder="Min" step="0.01" value="{{ request.GET.min_cv_ratio|default:'' }}">
+                    </div>
+                </div>
+
+                <!-- Channel ID filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm filter-channel">
+                        <span class="input-group-text">Channel</span>
+                        <input type="text" class="form-control form-control-sm" name="channel_id" placeholder="ID" value="{{ request.GET.channel_id|default:'' }}">
+                    </div>
+                </div>
+
+                <!-- Eligibility filter -->
+                <div class="col compact-filter">
+                    <select class="form-select form-select-sm w-100" name="is_eligible">
+                        <option value="">All Elig.</option>
+                        <option value="true" {% if request.GET.is_eligible == 'true' %}selected{% endif %}>Eligible</option>
+                        <option value="false" {% if request.GET.is_eligible == 'false' %}selected{% endif %}>Ineligible</option>
+                    </select>
+                </div>
+
+                <!-- Relevance filter -->
+                {% comment %} <div class="col compact-filter">
+                    <select class="form-select form-select-sm w-100" name="is_relevant">
+                        <option value="">All Rel.</option>
+                        <option value="true" {% if request.GET.is_relevant == 'true' %}selected{% endif %}>Relevant</option>
+                        <option value="false" {% if request.GET.is_relevant == 'false' %}selected{% endif %}>Not Rel.</option>
+                    </select>
+                </div> {% endcomment %}
+
+                <!-- New is_relevant_text filter -->
+                <div class="col compact-filter">
+                    <select class="form-select form-select-sm w-100" name="is_relevant_text">
+                        <option value="">All Statuses</option>
+                        <option value="relevant" {% if request.GET.is_relevant_text|lower == 'relevant' %}selected{% endif %}>Relevant</option>
+                        <option value="not relevant" {% if request.GET.is_relevant_text|lower == 'not relevant' %}selected{% endif %}>Not relevant</option>
+                        <option value="not specified" {% if request.GET.is_relevant_text|lower == 'not specified' %}selected{% endif %}>Not specified</option>
+                        <option value="relevant verified" {% if request.GET.is_relevant_text|lower == 'relevant verified' %}selected{% endif %}>Relevant verified</option>
+                        <option value="not relevant verified" {% if request.GET.is_relevant_text|lower == 'not relevant verified' %}selected{% endif %}>Not relevant verified</option>
+                    </select>
+                </div>
+
+                <!-- Country filter -->
+                <div class="col compact-filter">
+                    <select class="form-select form-select-sm w-100" name="country">
+                        <option value="">Country</option>
+                        <option value="null" {% if request.GET.country == "null" %}selected{% endif %}>Not Set</option>
+                        <option value="US" {% if request.GET.country == 'US' %}selected{% endif %}>US</option>
+                        <option value="GB" {% if request.GET.country == 'GB' %}selected{% endif %}>UK</option>
+                        <option value="CA" {% if request.GET.country == 'CA' %}selected{% endif %}>CA</option>
+                        <option value="AU" {% if request.GET.country == 'AU' %}selected{% endif %}>AU</option>
+                        <option value="IN" {% if request.GET.country == 'IN' %}selected{% endif %}>IN</option>
+                        <option value="DE" {% if request.GET.country == 'DE' %}selected{% endif %}>DE</option>
+                        <option value="FR" {% if request.GET.country == 'FR' %}selected{% endif %}>FR</option>
+                        <option value="ES" {% if request.GET.country == 'ES' %}selected{% endif %}>ES</option>
+                        <option value="IT" {% if request.GET.country == 'IT' %}selected{% endif %}>IT</option>
+                        <option value="JP" {% if request.GET.country == 'JP' %}selected{% endif %}>JP</option>
+                        <option value="BR" {% if request.GET.country == 'BR' %}selected{% endif %}>BR</option>
+                        <option value="MX" {% if request.GET.country == 'MX' %}selected{% endif %}>MX</option>
+                        <option value="RU" {% if request.GET.country == 'RU' %}selected{% endif %}>RU</option>
+                        <option value="KR" {% if request.GET.country == 'KR' %}selected{% endif %}>KR</option>
+                        <option value="PH" {% if request.GET.country == 'PH' %}selected{% endif %}>PH</option>
+                        <option value="AR" {% if request.GET.country == 'AR' %}selected{% endif %}>AR</option>
+                        <option value="CL" {% if request.GET.country == 'CL' %}selected{% endif %}>CL</option>
+                        <option value="CO" {% if request.GET.country == 'CO' %}selected{% endif %}>CO</option>
+                        <option value="PE" {% if request.GET.country == 'PE' %}selected{% endif %}>PE</option>
+                        <option value="EC" {% if request.GET.country == 'EC' %}selected{% endif %}>EC</option>
+                        <option value="VE" {% if request.GET.country == 'VE' %}selected{% endif %}>VE</option>
+                        <option value="NL" {% if request.GET.country == 'NL' %}selected{% endif %}>NL</option>
+                        <option value="BE" {% if request.GET.country == 'BE' %}selected{% endif %}>BE</option>
+                        <option value="CH" {% if request.GET.country == 'CH' %}selected{% endif %}>CH</option>
+                        <option value="AT" {% if request.GET.country == 'AT' %}selected{% endif %}>AT</option>
+                        <option value="PL" {% if request.GET.country == 'PL' %}selected{% endif %}>PL</option>
+                        <option value="SE" {% if request.GET.country == 'SE' %}selected{% endif %}>SE</option>
+                        <option value="PT" {% if request.GET.country == 'PT' %}selected{% endif %}>PT</option>
+                        <option value="AO" {% if request.GET.country == 'AO' %}selected{% endif %}>AO</option>
+                        <option value="MZ" {% if request.GET.country == 'MZ' %}selected{% endif %}>MZ</option>
+                    </select>
+                </div>
+
+                <!-- Language filter -->
+                <div class="col compact-filter">
+                    <select class="form-select form-select-sm w-100" name="language">
+                        <option value="">Lang.</option>
+                        {# Add more languages as needed or fetch dynamically #}
+                        <option value="NA" {% if request.GET.language == 'NA' %}selected{% endif %}>Not Set</option>
+                        <option value="en" {% if request.GET.language == 'en' %}selected{% endif %}>EN</option>
+                        <option value="es" {% if request.GET.language == 'es' %}selected{% endif %}>ES</option>
+                        <option value="fr" {% if request.GET.language == 'fr' %}selected{% endif %}>FR</option>
+                        <option value="de" {% if request.GET.language == 'de' %}selected{% endif %}>DE</option>
+                        <option value="it" {% if request.GET.language == 'it' %}selected{% endif %}>IT</option>
+                        <option value="pt" {% if request.GET.language == 'pt' %}selected{% endif %}>PT</option>
+                        <option value="ja" {% if request.GET.language == 'ja' %}selected{% endif %}>JA</option>
+                        <option value="ko" {% if request.GET.language == 'ko' %}selected{% endif %}>KO</option>
+                        <option value="hi" {% if request.GET.language == 'hi' %}selected{% endif %}>HI</option>
+                        <option value="ta" {% if request.GET.language == 'ta' %}selected{% endif %}>TA</option>
+                        <option value="te" {% if request.GET.language == 'te' %}selected{% endif %}>TE</option>
+                        <option value="ml" {% if request.GET.language == 'ml' %}selected{% endif %}>ML</option>
+                        <option value="kn" {% if request.GET.language == 'kn' %}selected{% endif %}>KN</option>
+                    </select>
+                </div>
+
+                <!-- Email Status filter -->
+                <div class="col compact-filter">
+                    <select class="form-select form-select-sm w-100" name="email_status">
+                        <option value="">Email</option>
+                        <option value="Available" {% if request.GET.email_status == 'Available' %}selected{% endif %}>Available</option>
+                        <option value="Not found" {% if request.GET.email_status == 'Not found' %}selected{% endif %}>Not Found</option>
+                        <option value="null" {% if request.GET.email_status == 'null' %}selected{% endif %}>Not Set</option>
+                    </select>
+                </div>
+
+                <!-- Updated At filter -->
+                <div class="col compact-filter">
+                    <div class="input-group input-group-sm">
+                        <select class="form-select form-select-sm" name="updated_at_filter" id="updated_at_filter">
+                            <option value="">Refreshed</option>
+                            <option value="today" {% if request.GET.updated_at_filter == 'today' %}selected{% endif %}>Today</option>
+                            <option value="yesterday" {% if request.GET.updated_at_filter == 'yesterday' %}selected{% endif %}>Yesterday</option>
+                            <option value="this_week" {% if request.GET.updated_at_filter == 'this_week' %}selected{% endif %}>This Week</option>
+                            <option value="this_month" {% if request.GET.updated_at_filter == 'this_month' %}selected{% endif %}>This Month</option>
+                            <option value="custom" {% if request.GET.updated_at_filter == 'custom' %}selected{% endif %}>Custom</option>
+                        </select>
+                        <div id="custom_date_range" class="input-group input-group-sm" {% if request.GET.updated_at_filter != 'custom' %}style="display: none;"{% endif %}>
+                            <input type="date" class="form-control form-control-sm" name="custom_date_from" id="custom_date_from"
+                                   value="{{ request.GET.custom_date_from|default:'' }}" placeholder="From">
+                            <input type="date" class="form-control form-control-sm" name="custom_date_to" id="custom_date_to"
+                                   value="{{ request.GET.custom_date_to|default:'' }}" placeholder="To">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+                <!-- Use Case filter -->
+                <div class="col-md-auto compact-filter" style="max-width: 200px;">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Use Case</span>
+                        <select class="form-select form-select-sm" name="use_case">
+                            <option value="">All</option>
+                            {% for use_case in use_cases %}
+                            <option value="{{ use_case }}" {% if request.GET.use_case == use_case %}selected{% endif %}>
+                                {{ use_case }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+
+                <!-- Tags filter -->
+                <div class="col-md-auto compact-filter" style="max-width: 250px;">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Tag Groups</span>
+                        <select class="form-select form-select-sm" name="tag_group" id="tag-group-filter" style="min-width: 80px;">
+                            <option value="">All Groups</option>
+                            <option value="no_tags" {% if request.GET.tag_group == 'no_tags' %}selected{% endif %}>No Tags</option>
+                            {% for group in tag_groups %}
+                                {% if group %}  <!-- Only show non-empty group names -->
+                                <option value="{{ group }}" {% if request.GET.tag_group == group %}selected{% endif %}>
+                                    {{ group }}
+                                </option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#addTagsModal">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Category filter -->
+                <div class="col-md-auto compact-filter" style="width: 400px;">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">All Categories</span>
+                        <div class="custom-multiselect-wrapper">
+                            <button type="button" class="form-select form-select-sm custom-multiselect-trigger" id="categoryDropdown">
+                                <span class="selected-text">Select Categories</span>
+                                <i class="fas fa-chevron-down float-end"></i>
+                            </button>
+                            <div class="custom-multiselect-dropdown" id="categoryDropdownMenu">
+                                <!-- Add "No Category" option first -->
+                                <div class="custom-multiselect-option" data-value="no_category" 
+                                     {% if 'no_category' in selected_categories %}data-selected="true"{% endif %}>
+                                    <span>No Category</span>
+                                </div>
+                                <!-- Add "All Categories" option -->
+                                <div class="custom-multiselect-option" data-value="all_categories" 
+                                     {% if 'all_categories' in selected_categories %}data-selected="true"{% endif %}>
+                                    <span>All Categories</span>
+                                </div>
+                                {% for category in categories %}
+                                <div class="custom-multiselect-option" data-value="{{ category }}" 
+                                     {% if category in selected_categories %}data-selected="true"{% endif %}>
+                                    <span>{{ category }}</span>
+                                </div>
+                                {% endfor %}
+                                <!-- Hidden inputs for form submission -->
+                                <div id="hiddenInputs"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Platform filter -->
+                <div class="col-md-auto compact-filter">
+                    <select class="form-select form-select-sm" name="platform" style="width: 100px;">
+                        <option value="">Platform</option>
+                        <option value="youtube" {% if request.GET.platform == 'youtube' %}selected{% endif %}>YouTube</option>
+                        <option value="tiktok" {% if request.GET.platform == 'tiktok' %}selected{% endif %}>TikTok</option>
+                    </select>
+                </div>
+
+                <!-- Channel Name filter -->
+                <div class="col-md-auto compact-filter">
+                    <select class="form-select form-select-sm" name="channel_name_status" style="width: 120px;">
+                        <option value="">All Names</option>
+                        <option value="present" {% if request.GET.channel_name_status == 'present' %}selected{% endif %}>Name Present</option>
+                        <option value="absent" {% if request.GET.channel_name_status == 'absent' %}selected{% endif %}>Name Absent</option>
+                    </select>
+                </div>
+
+                <!-- Apply Button -->
+                <div class="col-md-auto ms-auto mt-5">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fas fa-sync me-1"></i>Apply Filters
+                    </button>
+                    <a href="{% url 'core:channels_list' %}" class="btn btn-outline-secondary btn-sm">
+                        <i class="fas fa-times me-1"></i>Reset
+                    </a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+<style>
+.compact-filter .form-select,
+.compact-filter .form-control {
+    min-width: 0;
+}
+
+.compact-filter .input-group {
+    flex-wrap: nowrap;
+}
+
+.compact-filter .input-group-text {
+    white-space: nowrap;
+}
+
+.compact-filter select[multiple] {
+    min-height: 80px;  
+    max-height: 80px;  
+    overflow-y: auto;
+    padding: 4px;  
+    border-radius: 6px;
+    border: 1px solid #dee2e6;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    font-size: 0.8rem;  
+    font-weight: 600;
+}
+
+.compact-filter select[multiple] option {
+    padding: 4px 8px;  
+    margin: 2px 0;     
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.compact-filter select[multiple] option:hover {
+    background-color: #f8f9fa;
+}
+
+.compact-filter select[multiple] option:checked {
+    background-color:rgb(135, 136, 136);
+    color: white;
+    font-weight: normal;  
+}
+
+/* Smaller scrollbar */
+.compact-filter select[multiple]::-webkit-scrollbar {
+    width: 4px;  
+}
+
+.compact-filter select[multiple]::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 2px;
+}
+
+.compact-filter select[multiple]::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 2px;
+}
+
+.compact-filter select[multiple]::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* Custom Multi-Select Dropdown Styles */
+.custom-multiselect-wrapper {
+    position: relative;
+    width: 100%;
+    flex: 1;
+}
+
+.custom-multiselect-trigger {
+    width: 100%;
+    text-align: left;
+    background: white;
+    border: 1px solid #dee2e6;
+    border-left: 0;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0 0.375rem 0.375rem 0;
+}
+
+.custom-multiselect-trigger:hover {
+    background-color: #f8f9fa;
+}
+
+.custom-multiselect-trigger.active {
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+}
+
+.custom-multiselect-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0%;
+    right: 50%;
+    background: rgb(102, 104, 105);
+    color:white;
+    border-top: none;
+    border-radius: 0 0 0.375rem 0.375rem;
+    max-height: 400px;
+    width: 100%;
+    overflow-y: auto;
+    z-index: 1050;
+    display: none;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.custom-multiselect-dropdown.show {
+    display: block;
+}
+
+.custom-multiselect-option {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    margin: 0;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.2s ease;
+}
+
+.custom-multiselect-option:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+}
+
+.custom-multiselect-option.selected {
+    background-color: rgba(40, 118, 235, 0.8);
+    border-bottom: 1px solid #dee2e6;
+    color: white;
+    font-weight: 500;
+}
+
+.custom-multiselect-option.selected:hover {
+    background-color: rgba(13, 110, 253, 0.9);
+}
+
+.custom-multiselect-option input[type="checkbox"] {
+    margin-right: 0.5rem;
+}
+
+.custom-multiselect-option:last-child {
+    border-bottom: none;
+}
+
+.selected-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-grow: 1;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const trigger = document.getElementById('categoryDropdown');
+    const dropdown = document.getElementById('categoryDropdownMenu');
+    const selectedText = trigger.querySelector('.selected-text');
+    const options = dropdown.querySelectorAll('.custom-multiselect-option');
+    const hiddenInputsContainer = document.getElementById('hiddenInputs');
+    
+    let selectedCategories = [];
+    
+    // Map values to display names
+    const valueToDisplayMap = {
+        'no_category': 'No Category',
+        'all_categories': 'All Categories'
+    };
+    
+    // Initialize selected categories from data attributes
+    options.forEach(option => {
+        if (option.dataset.selected === 'true') {
+            selectedCategories.push(option.dataset.value);
+            option.classList.add('selected');
+        }
+    });
+    
+    // Create hidden inputs for form submission
+    function updateHiddenInputs() {
+        hiddenInputsContainer.innerHTML = '';
+        selectedCategories.forEach(category => {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'relevant_category';
+            input.value = category;
+            hiddenInputsContainer.appendChild(input);
+        });
+    }
+    
+    // Toggle dropdown
+    trigger.addEventListener('click', function(e) {
+        e.preventDefault();
+        dropdown.classList.toggle('show');
+        trigger.classList.toggle('active');
+    });
+    
+    // Close dropdown when clicking outside
+    document.addEventListener('click', function(e) {
+        if (!trigger.contains(e.target) && !dropdown.contains(e.target)) {
+            dropdown.classList.remove('show');
+            trigger.classList.remove('active');
+        }
+    });
+    
+    // Handle option clicks
+    options.forEach(option => {
+        option.addEventListener('click', function(e) {
+            e.stopPropagation(); // Prevent dropdown from closing
+            
+            const value = this.dataset.value;
+            const index = selectedCategories.indexOf(value);
+            
+            if (index > -1) {
+                // Remove from selection
+                selectedCategories.splice(index, 1);
+                this.classList.remove('selected');
+            } else {
+                // Add to selection
+                selectedCategories.push(value);
+                this.classList.add('selected');
+            }
+            
+            updateSelectedText();
+            updateHiddenInputs();
+        });
+    });
+    
+    // Update selected text when categories change
+    function updateSelectedText() {
+        if (selectedCategories.length === 0) {
+            selectedText.textContent = 'Select Categories';
+        } else if (selectedCategories.length === 1) {
+            // Use display name if available, otherwise use the value
+            const displayName = valueToDisplayMap[selectedCategories[0]] || selectedCategories[0];
+            selectedText.textContent = displayName;
+        } else {
+            selectedText.textContent = `${selectedCategories.length} categories selected`;
+        }
+    }
+    
+    // Initialize the display
+    updateSelectedText();
+    updateHiddenInputs();
+});
+</script>
+{% endblock %}

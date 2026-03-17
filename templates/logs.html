@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% load dict_filters %} {# Load the custom filter library #}
+
+{% block title %}Search Logs - YouTube Channel Finder{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col">
+            <h2>Search Logs</h2>
+            <p class="text-muted">Real-time logs of YouTube API operations and processing</p>
+        </div>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-danger">
+        {{ error }}
+    </div>
+    {% endif %}
+
+    <!-- Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-4">
+                    <label for="user_id" class="form-label">User</label>
+                    <select class="form-select" id="user_id" name="user_id">
+                        <option value="">All Users</option>
+                        {% for user in users %}
+                        <option value="{{ user.id }}" {% if current_filters.user_id == user.id %}selected{% endif %}>
+                            {{ user.username }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="batch_id" class="form-label">Batch ID</label>
+                    <input type="text" class="form-control" id="batch_id" name="batch_id" 
+                           value="{{ current_filters.batch_id|default:'' }}" placeholder="Search batch ID...">
+                </div>
+                <div class="col-md-4 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary">Apply Filters</button>
+                    {% if current_filters.user_id or current_filters.batch_id %}
+                    <a href="{% url 'core:activity_logs' %}" class="btn btn-secondary ms-2">Clear Filters</a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col">
+            {% if logs %}
+            <p class="text-muted mb-3 small">
+                {% if logs.object_list %}
+                    Showing {{ logs.start_index }} to {{ logs.end_index }}
+                {% else %}
+                    No logs found
+                {% endif %}
+            </p>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover">
+                    <thead>
+                        <tr>
+                            <th>Date/Time</th>
+                            <th>User</th>
+                            <th>Batch ID</th>
+                            <th>Type</th>
+                            <th>Channel ID</th>
+                            <th>Log Message</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in logs %}
+                        {% with activity=activity_details|get_item:log.batch_id|default:None %}
+                        <tr>
+                            <td>{{ log.timestamp|date:"Y-m-d H:i:s" }}</td>
+                            <td>
+                                {% if activity %}
+                                    {% if activity.user %}
+                                        {{ activity.user.username }}
+                                    {% elif activity.activity_type|lower == 'search' %}
+                                        System {# Display 'System' for searches without a user #}
+                                    {% else %}
+                                        N/A {# Fallback for other activity types without a user #}
+                                    {% endif %}
+                                {% else %}
+                                    N/A {# Fallback if activity details are missing #}
+                                {% endif %}
+                            </td>
+                            <td><code>{{ log.batch_id }}</code></td>
+                            <td>
+                                {% if activity %}
+                                    {% with activity_type_lower=activity.activity_type|lower %}
+                                        {% if activity_type_lower == 'search' %}
+                                            <span class="badge bg-primary">
+                                        {% elif activity_type_lower == 'refresh' %}
+                                            <span class="badge bg-info">
+                                        {% elif activity_type_lower == 'upload' %}
+                                            <span class="badge bg-success">
+                                        {% else %}
+                                            <span class="badge bg-secondary"> {# Default case #}
+                                        {% endif %}
+                                            {{ activity.activity_type|title }}
+                                        </span>
+                                    {% endwith %}
+                                {% else %}
+                                    <span class="badge bg-secondary">Unknown</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ log.channel_id|default:'N/A' }}</td>
+                            <td>{{ log.log_message }}</td>
+                        </tr>
+                        {% endwith %}
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-4">No logs found matching your criteria.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if logs.has_other_pages %}
+            <nav aria-label="Search logs pagination">
+                <ul class="pagination justify-content-center">
+                    {% if logs.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="{% url 'core:activity_logs' %}?page=1{% if current_filters.user_id %}&user_id={{ current_filters.user_id }}{% endif %}{% if current_filters.batch_id %}&batch_id={{ current_filters.batch_id }}{% endif %}">&laquo;&laquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="{% url 'core:activity_logs' %}?page={{ logs.previous_page_number }}{% if current_filters.user_id %}&user_id={{ current_filters.user_id }}{% endif %}{% if current_filters.batch_id %}&batch_id={{ current_filters.batch_id }}{% endif %}">Previous</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">&laquo;&laquo;</span></li>
+                    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                    {% endif %}
+
+                    <li class="page-item active" aria-current="page">
+                        <span class="page-link">Page {{ logs.number }}</span>
+                    </li>
+
+                    {% if logs.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{% url 'core:activity_logs' %}?page={{ logs.next_page_number }}{% if current_filters.user_id %}&user_id={{ current_filters.user_id }}{% endif %}{% if current_filters.batch_id %}&batch_id={{ current_filters.batch_id }}{% endif %}">Next</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled"><span class="page-link">Next</span></li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+            {% else %}
+                {% if not error %}
+                <div class="alert alert-info">No logs found.</div>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{# Custom template filter to get dictionary item by key #}
+{% load static %}
+<script>
+// Simple utility in case we need JS later, but primarily using Django template tags
+</script>
+{% endblock %}
+
+{# Add a custom template tag if needed for dictionary lookup, or handle in view #}
+{# Example: Create core/templatetags/dict_filters.py #}
+{# from django import template #}
+{# register = template.Library() #}
+{# @register.filter #}
+{# def get_item(dictionary, key): #}
+{#     return dictionary.get(str(key)) # Ensure key is string for lookup #}
+
+{# Then load in template: {% load dict_filters %} #}
+{# And use: {{ activity_details|get_item:log.batch_id }} #}
+{# For simplicity, using {% with %} block and accessing via context variable directly #}

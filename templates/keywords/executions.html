@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1>
+            {% if keyword %}
+            Executions for: {{ keyword.phrase }}
+            {% else %}
+            All Keyword Executions
+            {% endif %}
+        </h1>
+        <a href="{% if keyword %}{% url 'core:keyword_list' %}{% else %}{% url 'core:keyword_list' %}{% endif %}" class="btn btn-outline-secondary">
+            <i class="fas fa-arrow-left"></i> Back to Keywords
+        </a>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">Execution History</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>Started At</th>
+                            <th>Completed At</th>
+                            <th>Duration</th>
+                            <th>Status</th>
+                            <th>Channels Found</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for execution in executions %}
+                        <tr>
+                            <td>{{ execution.started_at|date:"Y-m-d H:i" }}</td>
+                            <td>
+                                {% if execution.completed_at %}
+                                {{ execution.completed_at|date:"Y-m-d H:i" }}
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if execution.completed_at %}
+                                {{ execution.completed_at|timesince:execution.started_at }}
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-{% if execution.status == 'completed' %}success{% elif execution.status == 'failed' %}danger{% else %}warning{% endif %}">
+                                    {{ execution.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if execution.channels_found is not None %}
+                                {{ execution.channels_found }}
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if execution.error_message %}
+                                <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#errorModal{{ execution.id }}">
+                                    <i class="fas fa-exclamation-circle"></i> Error
+                                </button>
+                                {% elif execution.result %}
+                                <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#resultModal{{ execution.id }}">
+                                    <i class="fas fa-info-circle"></i> Details
+                                </button>
+                                {% else %}
+                                -
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center">No executions found</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if is_paginated %}
+            <nav aria-label="Page navigation">
+                <ul class="pagination justify-content-center mt-4">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}">
+                            Previous
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    {% for num in page_obj.paginator.page_range %}
+                    {% if page_obj.number == num %}
+                    <li class="page-item active"><a class="page-link" href="#">{{ num }}</a></li>
+                    {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ num }}">
+                            {{ num }}
+                        </a>
+                    </li>
+                    {% endif %}
+                    {% endfor %}
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}">
+                            Next
+                        </a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% for execution in executions %}
+{% if execution.error_message %}
+<!-- Error Modal -->
+<div class="modal fade" id="errorModal{{ execution.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title">Execution Error</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Time:</strong> {{ execution.started_at|date:"Y-m-d H:i" }}</p>
+                <p><strong>Keyword:</strong> {{ execution.keyword.phrase }}</p>
+                <div class="alert alert-danger">
+                    <h6>Error Message:</h6>
+                    <pre class="mb-0">{{ execution.error_message }}</pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% elif execution.result %}
+<!-- Result Modal -->
+<div class="modal fade" id="resultModal{{ execution.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Execution Results</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p><strong>Time:</strong> {{ execution.started_at|date:"Y-m-d H:i" }}</p>
+                <p><strong>Keyword:</strong> {{ execution.keyword.phrase }}</p>
+                <div class="alert alert-info">
+                    <h6>Results:</h6>
+                    <pre class="mb-0">{{ execution.result|pprint }}</pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endfor %}
+{% endblock %}

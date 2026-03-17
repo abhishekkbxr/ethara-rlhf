@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% load custom_filters %}
+
+{% block content %}
+<div class="container">
+    {% if error %}
+    <div class="alert alert-danger" role="alert">
+        {{ error }}
+    </div>
+    {% else %}
+    <!-- Top Stats Cards -->
+    <div class="row mb-4">
+        <!-- Total Channels -->
+        <div class="col-md-6 col-lg-3 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h6 class="card-subtitle mb-2 text-muted">Total Channels ({{ dashboard_window_days }}d)</h6>
+                    <h2 class="card-title mb-0">{{ total_channels|default:"0"|format_k }}</h2>
+                </div>
+            </div>
+        </div>
+        <!-- Eligible Channels -->
+        <div class="col-md-6 col-lg-3 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h6 class="card-subtitle mb-2 text-muted">Eligible Channels ({{ dashboard_window_days }}d)</h6>
+                    <h2 class="card-title mb-0">{{ eligible_channels|default:"0"|format_k }}</h2>
+                    <small class="text-muted">
+                        ({% widthratio eligible_channels total_channels 100 %}% of total)
+                    </small>
+                </div>
+            </div>
+        </div>
+        <!-- Avg. Subscribers -->
+        <div class="col-md-6 col-lg-3 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h6 class="card-subtitle mb-2 text-muted">Avg. Subscribers ({{ dashboard_window_days }}d)</h6>
+                    <h2 class="card-title mb-0">{{ avg_metrics.avg_subscribers|default:"0"|format_k }}</h2>
+                </div>
+            </div>
+        </div>
+        <!-- Needs Refresh -->
+        <div class="col-md-6 col-lg-3 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h6 class="card-subtitle mb-2 text-muted">Needs Refresh ({{ dashboard_window_days }}d)</h6>
+                    <h2 class="card-title mb-0">{{ outdated_channels|default:"0"|format_k }}</h2>
+                    <small class="text-muted">channels > 24h old within the last {{ dashboard_window_days }} days</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Channels Timewise Report -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body p-4">
+                    <h5 class="card-title">Channels time wise report</h5>
+                    <p class="text-muted small mb-3">All dashboard metrics are limited to the last {{ dashboard_window_days }} days.</p>
+                    <div class="table-responsive rounded">
+                        <table class="table table-hover mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Language</th>
+                                    {% for day in daily_counts.en %}
+                                        <th class="text-end">{{ day.date }}</th>
+                                    {% endfor %}
+                                    {% for week in weekly_counts.en %}
+                                        <th class="text-end">Week {{ week.date }}</th>
+                                    {% endfor %}
+                                    <th class="text-end">30D</th>
+                                    <th class="text-end">Window Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for lang_code, lang_name in language_mapping %}
+                                <tr>
+                                    <td>{{ lang_name }}</td>
+                                    {% for day in daily_counts|get_item:lang_code %}
+                                        <td class="text-end">{{ day.count|default:0|format_k }}</td>
+                                    {% endfor %}
+                                    {% for week in weekly_counts|get_item:lang_code %}
+                                        <td class="text-end">{{ week.count|default:0|format_k }}</td>
+                                    {% endfor %}
+                                    <td class="text-end">{{ mtd_counts|get_item:lang_code|default:0|format_k }}</td>
+                                    <td class="text-end">{{ total_counts|get_item:lang_code|default:0|format_k }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Language Distribution Table -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="card-title mb-0">Language Distribution ({{ dashboard_window_days }}d)</h5>
+                        <button class="btn btn-link" id="toggleLanguages" onclick="toggleLanguageTable()">
+                            View All
+                        </button>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Language</th>
+                                    <th class="text-end">Total</th>
+                                    <th class="text-end">Relevant</th>
+                                    <th class="text-end">With Email</th>
+                                    <th class="text-end">10K+ Views</th>
+                                    <th class="text-end">5-10K Views</th>
+                                    <th class="text-end">2-5K Views</th>
+                                    <th class="text-end">&lt;2K Views</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for metric in language_metrics|slice:":4" %}
+                                <tr>
+                                    <td>{{ metric.language }}</td>
+                                    <td class="text-end">{{ metric.total_channels|format_k }}</td>
+                                    <td class="text-end">{{ metric.relevant_channels|format_k }}</td>
+                                    <td class="text-end">{{ metric.relevant_with_email|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_above_10k|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_5k_10k|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_2k_5k|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_below_2k|format_k }}</td>
+                                </tr>
+                                {% endfor %}
+                                {% for metric in language_metrics|slice:"4:" %}
+                                <tr class="additional-languages" style="display: none;" onmouseover="this.style.backgroundColor='var(--hover-bg)';" onmouseout="this.style.backgroundColor='var(--card-bg)';">
+                                    <td>{{ metric.language }}</td>
+                                    <td class="text-end">{{ metric.total_channels|format_k }}</td>
+                                    <td class="text-end">{{ metric.relevant_channels|format_k }}</td>
+                                    <td class="text-end">{{ metric.relevant_with_email|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_above_10k|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_5k_10k|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_2k_5k|format_k }}</td>
+                                    <td class="text-end">{{ metric.views_below_2k|format_k }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Average Metrics -->
+    <div class="row mb-4">
+        <div class="col-md-6 mb-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h5 class="card-title">Average Metrics ({{ dashboard_window_days }}d)</h5>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover">
+                            <tbody>
+                                <tr>
+                                    <td>Median Views</td>
+                                    <td class="text-end">{{ avg_metrics.avg_views|default:"0"|format_k }}</td>
+                                </tr>
+                                <tr>
+                                    <td>Comments/Views Ratio</td>
+                                    <td class="text-end">{{ avg_metrics.avg_cv_ratio|default:"0"|floatformat:"2" }}%</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function toggleLanguageTable() {
+    const additionalRows = document.querySelectorAll('.additional-languages');
+    const toggleButton = document.getElementById('toggleLanguages');
+    const isExpanded = additionalRows[0].style.display !== 'none';
+
+    additionalRows.forEach(row => {
+        row.style.display = isExpanded ? 'none' : 'table-row';
+    });
+
+    toggleButton.textContent = isExpanded ? 'View All' : 'Show Less';
+}
+
+(function () {
+    const pingUrl = "{% url 'core:dashboard_presence_ping' %}";
+    let lastPingAt = 0;
+    const minPingIntervalMs = 60 * 1000;
+
+    function pingDashboardPresence() {
+        if (document.visibilityState !== 'visible') {
+            return;
+        }
+
+        const now = Date.now();
+        if (now - lastPingAt < minPingIntervalMs) {
+            return;
+        }
+        lastPingAt = now;
+
+        fetch(pingUrl, {
+            method: 'GET',
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+        }).catch(() => {});
+    }
+
+    document.addEventListener('visibilitychange', pingDashboardPresence);
+    ['click', 'keydown', 'scroll', 'mousemove'].forEach((eventName) => {
+        window.addEventListener(eventName, pingDashboardPresence, { passive: true });
+    });
+
+    pingDashboardPresence();
+})();
+</script>
+{% endblock %}

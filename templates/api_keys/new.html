@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}Add API Key{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h1>Add New API Key</h1>
+    <form method="post">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button type="submit" class="btn btn-primary">Add API Key</button>
+    </form>
+</div>
+{% endblock %}

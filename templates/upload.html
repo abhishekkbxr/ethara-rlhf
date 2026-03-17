@@ -1,0 +1,154 @@
+{% extends "base.html" %} {% block content %}
+<div class="container">
+  <div class="row justify-content-center">
+    <div class="col-md-8">
+      <div class="card">
+        <div class="card-body">
+          <h4 class="card-title mb-4">Upload Channel IDs</h4>
+
+          <form
+            method="POST"
+            enctype="multipart/form-data"
+            action="{% url 'core:upload' %}"
+          >
+            {% csrf_token %}
+            <div class="mb-4">
+              <label for="fileInput" class="form-label">CSV File</label>
+              <input
+                type="file"
+                class="form-control"
+                id="fileInput"
+                name="file"
+                accept=".csv"
+                required
+              />
+              <div class="form-text">
+                Upload a CSV file containing channel information
+              </div>
+            </div>
+
+            <div class="mb-4">
+              <div class="form-check">
+                <input
+                  class="form-check-input"
+                  type="checkbox"
+                  id="refreshData"
+                  name="refresh_data"
+                />
+                <label class="form-check-label" for="refreshData">
+                  Refresh channel data from YouTube API
+                </label>
+                <div class="form-text">
+                  If checked, will fetch fresh data for each channel from
+                  YouTube API. If unchecked, will only store the channel IDs and
+                  provided data.
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">
+              <i class="bi bi-upload"></i> Upload
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <div class="card mt-4">
+        <div class="card-body">
+          <h5 class="card-title">CSV Format Guidelines</h5>
+          <ul class="list-group list-group-flush">
+            <li class="list-group-item">
+              <i class="bi bi-check-circle-fill text-success me-2"></i>
+              <strong>Required Columns:</strong>
+              <ul>
+                <li>"Channel ID" - Valid YouTube channel ID</li>
+                <li>
+                  "Query" - Search query or keyword associated with the channel
+                </li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <i class="bi bi-list-check text-primary me-2"></i>
+              <strong>Optional Columns:</strong>
+              <ul>
+                <li>"Channel Name" - Name of the YouTube channel</li>
+                <li>"Channel Description" - Channel's description</li>
+                <li>"Country" - Channel's country code (e.g., US, UK)</li>
+                <li>"Language" - Channel's primary language</li>
+                <li>"Channel Link" - Channel's custom URL</li>
+                <li>"Channel Subscribers" - Number of subscribers</li>
+                <li>"Email" - Channel's contact email</li>
+                <li>
+                  "Email Status" - Can be 'Available', 'Not found', or left
+                  empty
+                </li>
+                <li>
+                  "Videos Posted" - Number of videos posted in the last month
+                </li>
+                <li>"Avg Views" - Average views per video</li>
+                <li>"Max Views" - Maximum views on any video</li>
+                <li>"Median Views" - Median views across videos</li>
+                <li>"p90 Views" - 90th percentile of views</li>
+                <li>"p30 Views" - 30th percentile of views</li>
+                <li>"Comments" - Median comment count</li>
+                <li>"Comments Views Ratio" - Ratio of comments to views</li>
+                <li>"Is Relevant" - 'true' or 'false'</li>
+                <li>"Is Eligible" - 'true' or 'false'</li>
+                <li>"Relevant Category" - Category classification</li>
+                <li>"Not Relevant Reason" - Reason if not relevant</li>
+                <li>"Ineligible Reason" - Reason if not eligible</li>
+                <li>"Video ID" - Specific video ID</li>
+                <li>"Video Title" - Title of the video</li>
+                <li>
+                  "Video Published At" - Publication date (YYYY-MM-DD format)
+                </li>
+                <li>
+                  "Instantly Campaign ID" - ID of the associated Instantly
+                  campaign
+                </li>
+              </ul>
+            </li>
+            <li class="list-group-item">
+              <i class="bi bi-info-circle-fill text-info me-2"></i>
+              Example CSV format:
+              <pre class="mt-2">
+Channel ID,Query,Email Status,Is Relevant,Instantly Campaign ID
+UC_xxxxxx,Gaming,Available,true,12345
+UC_yyyyyy,Technology,Not found,false,12346
+UC_zzzzzz,Education,,true,</pre
+              >
+            </li>
+            <li class="list-group-item">
+              <i class="bi bi-exclamation-circle-fill text-warning me-2"></i>
+              Notes:
+              <ul>
+                <li>
+                  Only "Channel ID" and "Query" are required; other columns are
+                  optional
+                </li>
+                <li>
+                  "Email Status" accepts three values: 'Available', 'Not found',
+                  or left empty
+                </li>
+                <li>
+                  "Email Status" will be automatically set to 'Available' if an
+                  email is provided
+                </li>
+                <li>
+                  Boolean fields (Is Relevant, Is Eligible) accept 'true',
+                  'yes', '1' for true values
+                </li>
+                <li>Numeric fields should contain only numbers</li>
+                <li>
+                  If "Instantly Campaign ID" is provided, the channel will be
+                  automatically associated with the corresponding campaign
+                </li>
+              </ul>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

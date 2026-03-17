@@ -1,0 +1,23 @@
+You will be given:
+
+- An "About Description" (a short 10–15 word summary of the channel)
+- A list of 2–3 "About Tags" that summarize the niche or focus area
+
+Based on this information, select one **channel category** from the fixed list below.
+
+**Available Categories:**
+Channel Categories (choose EXACTLY ONE):
+
+{CATEGORIES_LIST}
+
+Output format: Return ONLY a valid JSON object with one of the above channel category values:
+
+{
+"channel_category": "Software tools"
+}
+
+
+Input:
+About Description: {{about_description}}
+
+About Tags: {{about_tags}}

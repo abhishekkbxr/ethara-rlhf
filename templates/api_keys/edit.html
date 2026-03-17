@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% load tz %}
+
+{% block title %}Edit API Key{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="card">
+        <div class="card-body">
+            <h1 class="card-title mb-4">Edit API Key</h1>
+
+            <form method="POST">
+                {% csrf_token %}
+
+                {# Display the identifier directly from the model instance #}
+                <div class="mb-3">
+                    <label class="form-label">Identifier</label>
+                    <input type="text" class="form-control" value="{{ api_key.identifier|default:'Not generated yet' }}" readonly disabled>
+                    <small class="form-text text-muted">
+                        This identifier is generated automatically when a key is first added.
+                    </small>
+                </div>
+                
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label for="{{ form.key.id_for_label }}" class="form-label">YouTube API Key</label>
+                        {{ form.key }}
+                        {% if form.key.errors %}
+                            <div class="invalid-feedback">
+                                {{ form.key.errors.0 }}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="col-md-3">
+                        <label for="language" class="form-label fw-semibold">Language</label>
+                        <select id="language" name="language" class="form-select">
+                            <option value="">All Languages</option>
+                            <option value="en" {% if form.instance.language == "en" %}selected{% endif %}>English</option>
+                            <option value="de" {% if form.instance.language == "de" %}selected{% endif %}>German</option>
+                            <option value="es" {% if form.instance.language == "es" %}selected{% endif %}>Spanish</option>
+                            <option value="fr" {% if form.instance.language == "fr" %}selected{% endif %}>French</option>
+                            <option value="pt" {% if form.instance.language == "pt" %}selected{% endif %}>Portuguese</option>
+                            <option value="it" {% if form.instance.language == "it" %}selected{% endif %}>Italian</option>
+                            <option value="nl" {% if form.instance.language == "nl" %}selected{% endif %}>Dutch</option>
+                            <option value="ar" {% if form.instance.language == "ar" %}selected{% endif %}>Arabic</option>
+                            <option value="ru" {% if form.instance.language == "ru" %}selected{% endif %}>Russian</option>
+                            <option value="ta" {% if form.instance.language == "ta" %}selected{% endif %}>Tamil</option>
+                            <option value="te" {% if form.instance.language == "te" %}selected{% endif %}>Telugu</option>
+                            <option value="ml" {% if form.instance.language == "ml" %}selected{% endif %}>Malayalam</option>
+                            <option value="kn" {% if form.instance.language == "kn" %}selected{% endif %}>Kannada</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <div class="form-check">
+                            {{ form.is_active }}
+                            <label class="form-check-label" for="{{ form.is_active.id_for_label }}">
+                                Active (Currently used by the service)
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6 mb-3">
+                        <div class="form-check">
+                            {{ form.is_available }}
+                            <label class="form-check-label" for="{{ form.is_available.id_for_label }}">
+                                Available (Quota not exhausted)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                {# New read-only 'last_used_date' field #}
+                <div class="mb-3">
+                    <label for="id_last_used" class="form-label">Last Used</label>
+                    <input type="text" 
+                           class="form-control" 
+                           id="id_last_used" 
+                           value="{{ object.last_used_date|localtime|date:'Y-m-d H:i:s'|default:'Never' }}" 
+                           readonly 
+                           disabled>
+                    <small class="form-text text-muted">
+                        Timestamp of the last successful API call using this key (updated automatically).
+                    </small>
+                </div>
+
+                <div class="d-grid gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save me-2"></i>Save Changes
+                    </button>
+                    <a href="{% url 'core:api_keys' %}" class="btn btn-secondary">
+                        <i class="fas fa-times me-2"></i>Cancel
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    $(document).ready(function() {
+        // Make sure Bootstrap's JavaScript is properly loaded
+        // Fix dropdown issues by re-initializing the select elements
+        $('.form-select').each(function() {
+            $(this).addClass('dropdown-toggle');
+        });
+        
+        // Initialize Bootstrap components
+        $('[data-bs-toggle="tooltip"]').tooltip();
+    });
+</script>
+{% endblock %}

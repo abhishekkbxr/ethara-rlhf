@@ -1,0 +1,59 @@
+{% extends 'base.html' %} {% block title %}Create New Campaign - YouTube Channel
+Finder{% endblock %} {% block content %}
+<div class="row">
+  <div class="col-md-8 offset-md-2">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Create New Campaign</h3>
+      </div>
+      <div class="card-body">
+        <form method="post" novalidate>
+          {% csrf_token %}
+
+          <div class="mb-3">
+            <label for="{{ form.name.id_for_label }}">Campaign Name *</label>
+            {{ form.name }}
+            {% if form.name.errors %}
+            <div class="invalid-feedback d-block">
+              {{ form.name.errors|join:", " }}
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="mb-3">
+            <label for="{{ form.instantly_campaign_id.id_for_label }}">Instantly Campaign ID *</label>
+            {{ form.instantly_campaign_id }}
+            {% if form.instantly_campaign_id.errors %}
+            <div class="invalid-feedback d-block">
+              {{ form.instantly_campaign_id.errors|join:", " }}
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="mb-3">
+            <label for="{{ form.owner.id_for_label }}">Campaign Owner *</label>
+            {{ form.owner }}
+            {% if form.owner.errors %}
+            <div class="invalid-feedback d-block">
+              {{ form.owner.errors|join:", " }}
+            </div>
+            {% endif %}
+          </div>
+
+          <div class="d-grid gap-2">
+            <button type="submit" class="btn btn-primary">
+              <i class="fas fa-save me-2"></i>Create Campaign
+            </button>
+            <a
+              href="{% url 'core:campaigns_list' %}"
+              class="btn btn-outline-secondary"
+            >
+              <i class="fas fa-times me-2"></i>Cancel
+            </a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

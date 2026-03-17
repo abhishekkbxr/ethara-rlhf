@@ -1,0 +1,384 @@
+{% extends 'base.html' %}
+
+{% load custom_filters %}
+{% load humanize %} {# Load humanize filters #}
+
+{% block title %}{{ campaign.name }} - YouTube Channel Finder{% endblock %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a href="{% url 'core:dashboard' %}">Dashboard</a></li>
+                <li class="breadcrumb-item"><a href="{% url 'core:campaigns_list' %}">Campaigns</a></li>
+                <li class="breadcrumb-item active" aria-current="page">{{ campaign.name }}</li>
+            </ol>
+        </nav>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-8">
+        <h1 class="mb-0">{{ campaign.name }}</h1>
+        <p class="lead mt-2">
+            {% if campaign.instantly_campaign_id %}
+            <span class="badge bg-info">Instantly ID: {{ campaign.instantly_campaign_id }}</span>
+            {% endif %}
+            <span class="text-muted ms-2">Created {{ campaign.created_at|date:"M d, Y" }}</span>
+        </p>
+    </div>
+    <div class="col-md-4 text-md-end">
+        <div class="btn-group">
+            <a href="{% url 'core:campaign_edit' campaign.id %}" class="btn btn-primary">
+                <i class="fas fa-edit me-2"></i>Edit Campaign
+            </a>
+            <a href="{% url 'core:export_campaign' campaign.id %}" class="btn btn-success">
+                <i class="fas fa-file-export me-2"></i>Export
+            </a>
+            <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#deleteModal">
+                <i class="fas fa-trash me-2"></i>Delete
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Campaign Stats -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="stats-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="stats-number">{{ channels_count }}</div>
+            <div class="stats-title">Total Channels</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="stats-icon">
+                <i class="fas fa-handshake"></i>
+            </div>
+            <div class="stats-number">{{ deals_count }}</div>
+            <div class="stats-title">Active Deals</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="stats-icon">
+                <i class="fas fa-video"></i>
+            </div>
+            <div class="stats-number">{{ videos_count }}</div>
+            <div class="stats-title">Video Deliveries</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stats-card">
+            <div class="stats-icon">
+                <i class="fas fa-dollar-sign"></i>
+            </div>
+            <div class="stats-number">${{ total_deal_amount|floatformat:0|intcomma }}</div>
+            <div class="stats-title">Total Value</div>
+        </div>
+    </div>
+</div>
+
+<!-- Campaign Stages -->
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-tasks me-2"></i>Campaign Stages
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="stage-column">
+                            <div class="stage-header">
+                                <i class="fas fa-inbox me-2"></i>New
+                                <span class="badge bg-primary float-end">{{ new_channels|length }}</span>
+                            </div>
+                            {% for cc in new_channels %}
+                            <div class="card stage-card" data-channel-id="{{ cc.channel.id }}" data-campaign-id="{{ campaign.id }}">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title mb-1">{{ cc.channel.channel_name|truncatechars:25 }}</h6>
+                                    <div class="small text-muted">{{ cc.channel.subscriber_count|intcomma }} subscribers</div>
+                                    <div class="small text-muted">Added: {{ cc.created_at|date:"M d, Y" }}</div>
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="text-center text-muted py-3">
+                                <p>No channels in this stage</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stage-column">
+                            <div class="stage-header">
+                                <i class="fas fa-paper-plane me-2"></i>Contacted
+                                <span class="badge bg-primary float-end">{{ contacted_channels|length }}</span>
+                            </div>
+                            {% for cc in contacted_channels %}
+                            <div class="card stage-card" data-channel-id="{{ cc.channel.id }}" data-campaign-id="{{ campaign.id }}">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title mb-1">{{ cc.channel.channel_name|truncatechars:25 }}</h6>
+                                    <div class="small text-muted">{{ cc.channel.subscriber_count|intcomma }} subscribers</div>
+                                    <div class="small text-muted">Contacted: {{ cc.updated_at|date:"M d, Y" }}</div>
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="text-center text-muted py-3">
+                                <p>No channels in this stage</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stage-column">
+                            <div class="stage-header">
+                                <i class="fas fa-handshake me-2"></i>Deal
+                                <span class="badge bg-primary float-end">{{ deal_channels|length }}</span>
+                            </div>
+                            {% for cc in deal_channels %}
+                            <div class="card stage-card" data-channel-id="{{ cc.channel.id }}" data-campaign-id="{{ campaign.id }}">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title mb-1">{{ cc.channel.channel_name|truncatechars:25 }}</h6>
+                                    <div class="small text-muted">{{ cc.channel.subscriber_count|intcomma }} subscribers</div>
+                                    {% if cc.deal %}
+                                    <div class="small text-success">${{ cc.deal.amount|floatformat:0 }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="text-center text-muted py-3">
+                                <p>No channels in this stage</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stage-column">
+                            <div class="stage-header">
+                                <i class="fas fa-check-circle me-2"></i>Completed
+                                <span class="badge bg-primary float-end">{{ completed_channels|length }}</span>
+                            </div>
+                            {% for cc in completed_channels %}
+                            <div class="card stage-card" data-channel-id="{{ cc.channel.id }}" data-campaign-id="{{ campaign.id }}">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title mb-1">{{ cc.channel.channel_name|truncatechars:25 }}</h6>
+                                    <div class="small text-muted">{{ cc.channel.subscriber_count|intcomma }} subscribers</div>
+                                    <div class="small text-success">
+                                        {% if cc.video_deliveries.count %}
+                                        {{ cc.video_deliveries.count }} video{{ cc.video_deliveries.count|pluralize }}
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="text-center text-muted py-3">
+                                <p>No channels in this stage</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stage-column">
+                            <div class="stage-header">
+                                <i class="fas fa-user-plus me-2"></i>Onboarding
+                                <span class="badge bg-primary float-end">{{ onboarding_channels|length }}</span>
+                            </div>
+                            {% for cc in onboarding_channels %}
+                            <div class="card stage-card" data-channel-id="{{ cc.channel.id }}" data-campaign-id="{{ campaign.id }}">
+                                <div class="card-body p-2">
+                                    <h6 class="card-title mb-1">{{ cc.channel.channel_name|truncatechars:25 }}</h6>
+                                    <div class="small text-muted">{{ cc.channel.subscriber_count|intcomma }} subscribers</div>
+                                    {% if cc.onboarding_date %}
+                                    <div class="small text-muted">Onboarded: {{ cc.onboarding_date|date:"M d, Y" }}</div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            {% empty %}
+                            <div class="text-center text-muted py-3">
+                                <p>No channels in this stage</p>
+                            </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Campaign Channels -->
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    <i class="fas fa-users me-2"></i>Campaign Channels
+                </h5>
+                <a href="{% url 'core:channels_list' %}?campaign={{ campaign.id }}" class="btn btn-sm btn-outline-primary">
+                    View All
+                </a>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Channel</th>
+                                <th>Subscribers</th>
+                                <th>Status</th>
+                                <th>Deal</th>
+                                <th>Videos</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for cc in campaign_channels %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'core:channel_detail' cc.channel.id %}" class="fw-bold text-decoration-none">
+                                        {{ cc.channel.channel_name }}
+                                    </a>
+                                    <div class="small text-muted">{{ cc.channel.channel_id }}</div>
+                                </td>
+                                <td>{{ cc.channel.subscriber_count|intcomma }}</td>
+                                <td>
+                                    <span class="badge bg-primary">{{ cc.get_status_display }}</span>
+                                </td>
+                                <td>
+                                    {% if cc.deal %}
+                                    <span class="badge bg-success">${{ cc.deal.amount|floatformat:0 }}</span>
+                                    {% else %}
+                                    <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ cc.video_deliveries.count }}</td>
+                                <td>
+                                    <div class="btn-group">
+                                        <a href="{% url 'core:channel_detail' cc.channel.id %}" class="btn btn-sm btn-outline-primary">
+                                            <i class="fas fa-eye"></i>
+                                        </a>
+                                        <a href="{% url 'core:update_campaign_channel' campaign.id cc.channel.id %}" class="btn btn-sm btn-outline-secondary">
+                                            <i class="fas fa-edit"></i>
+                                        </a>
+                                        <a href="{% url 'core:remove_channel_from_campaign' campaign.id cc.channel.id %}" 
+                                           class="btn btn-sm btn-outline-danger"
+                                           onclick="return confirm('Are you sure you want to remove this channel from the campaign?');">
+                                            <i class="fas fa-times"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="text-muted">
+                                        <i class="fas fa-users fa-3x mb-3"></i>
+                                        <p>No channels in this campaign yet.</p>
+                                        <a href="{% url 'core:channels_list' %}" class="btn btn-primary">
+                                            <i class="fas fa-plus me-2"></i>Add Channels
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                
+                {% if campaign_channels.has_other_pages %}
+                <nav aria-label="Page navigation">
+                    <ul class="pagination justify-content-center mt-4">
+                        {% if campaign_channels.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page=1" aria-label="First">
+                                <span aria-hidden="true">&laquo;&laquo;</span>
+                            </a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ campaign_channels.previous_page_number }}" aria-label="Previous">
+                                <span aria-hidden="true">&laquo;</span>
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled">
+                            <a class="page-link" href="#" aria-label="First">
+                                <span aria-hidden="true">&laquo;&laquo;</span>
+                            </a>
+                        </li>
+                        <li class="page-item disabled">
+                            <a class="page-link" href="#" aria-label="Previous">
+                                <span aria-hidden="true">&laquo;</span>
+                            </a>
+                        </li>
+                        {% endif %}
+                        
+                        {% for i in campaign_channels.paginator.page_range %}
+                            {% if campaign_channels.number == i %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ i }}</span>
+                            </li>
+                            {% elif i > campaign_channels.number|add:'-3' and i < campaign_channels.number|add:'3' %}
+                            <li class="page-item">
+                                <a class="page-link" href="?page={{ i }}">{{ i }}</a>
+                            </li>
+                            {% endif %}
+                        {% endfor %}
+                        
+                        {% if campaign_channels.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ campaign_channels.next_page_number }}" aria-label="Next">
+                                <span aria-hidden="true">&raquo;</span>
+                            </a>
+                        </li>
+                        <li class="page-item">
+                            <a class="page-link" href="?page={{ campaign_channels.paginator.num_pages }}" aria-label="Last">
+                                <span aria-hidden="true">&raquo;&raquo;</span>
+                            </a>
+                        </li>
+                        {% else %}
+                        <li class="page-item disabled">
+                            <a class="page-link" href="#" aria-label="Next">
+                                <span aria-hidden="true">&raquo;</span>
+                            </a>
+                        </li>
+                        <li class="page-item disabled">
+                            <a class="page-link" href="#" aria-label="Last">
+                                <span aria-hidden="true">&raquo;&raquo;</span>
+                            </a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteModalLabel">Delete Campaign</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete the campaign "{{ campaign.name }}"?</p>
+                <p class="text-danger">This action cannot be undone. All campaign channel associations will be removed.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <a href="{% url 'core:campaign_delete' campaign.id %}" class="btn btn-danger">Delete Campaign</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

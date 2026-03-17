@@ -1,0 +1,378 @@
+{% extends "base.html" %}
+{% load static custom_filters %}
+
+{% block title %}Activity Log{% endblock %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>User Activities</h2>
+
+    <!-- Filters -->
+    <div class="card mb-4 shadow-sm">
+        <div class="card-body">
+            <form method="get" action="{% url 'core:activity_page' %}" class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="user_id" class="form-label">User</label>
+                    <select class="form-select form-select-sm" id="user_id" name="user_id">
+                        <option value="">All Users</option>
+                        {% for user_option in users %}
+                        <option value="{{ user_option.id }}" {% if request.GET.user_id == user_option.id|stringformat:"s" %}selected{% endif %}>
+                            {{ user_option.username }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="batch_id" class="form-label">Batch ID</label>
+                    <input type="text" class="form-control form-control-sm" id="batch_id" name="batch_id"
+                           value="{{ request.GET.batch_id|default:'' }}" placeholder="Search by Batch ID...">
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-primary btn-sm me-2">
+                        <i class="fas fa-filter me-1"></i>Apply Filters
+                    </button>
+                    {% if request.GET.user_id or request.GET.batch_id %}
+                    <a href="{% url 'core:activity_page' %}" class="btn btn-secondary btn-sm">
+                        <i class="fas fa-times me-1"></i>Clear Filters
+                    </a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <p class="text-muted mb-3 small">
+                {% if page_obj.object_list %}
+                    Showing {{ page_obj.start_index }} to {{ page_obj.end_index }}
+                    {% if page_obj.total_count is not None %}
+                        of {{ page_obj.total_count }} activities
+                    {% endif %}
+                {% else %}
+                    No activities found
+                {% endif %}
+            </p>
+            <div class="table-responsive">
+                <table class="table table-hover table-sm align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date/Time</th>
+                            <th>Batch ID</th>
+                            <th>User</th>
+                            <th>Type</th>
+                            <th>Title</th>
+                            <th>Status</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for activity in page_obj %}
+                        <tr>
+                            <td>{{ activity.timestamp|date:"Y-m-d H:i:s" }}</td>
+                            <td><code>{{ activity.batch_id }}</code></td>
+                            <td>{{ activity.user.username|default:"System" }}</td>
+                            <td>
+                                <span class="badge {% if activity.activity_type == 'search' %}bg-primary{% elif activity.activity_type == 'upload' %}bg-success{% elif activity.activity_type == 'refresh' %}bg-info{% else %}bg-secondary{% endif %}">
+                                    {{ activity.get_activity_type_display }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if activity.title|startswith:"Auto run:" %}
+                                    <span class="badge bg-info me-1">Auto run:</span>{{ activity.title|slice:"9:"|truncatechars:41 }}
+                                {% elif activity.title|startswith:"Manual run of keyword:" %}
+                                    <span class="badge bg-warning me-1">Manual run of keyword:</span>{{ activity.title|slice:"22:"|truncatechars:28 }}
+                                {% else %}
+                                    {{ activity.title|truncatechars:50 }}
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge bg-{{ activity.status|status_badge_class }}">
+                                    {{ activity.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if activity.has_details %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-info"
+                                        onclick="showActivityDetails('{{ activity.batch_id }}')">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                                {% else %}
+                                <span class="text-muted fst-italic small">N/A</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-center py-5">
+                                <div class="text-muted">
+                                    <i class="fas fa-history fa-3x mb-3 text-light"></i>
+                                    <p class="mb-0">No activities found matching your criteria.</p>
+                                    {% if request.GET.user_id or request.GET.batch_id %}
+                                    <p><a href="{% url 'core:activity_page' %}" class="link-secondary">Clear filters</a> to see all activities.</p>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if page_obj.has_other_pages %}
+            <nav aria-label="Activity navigation" class="mt-4">
+                <ul class="pagination pagination-sm justify-content-center">
+                    {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page=1{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">&laquo;&laquo;</a>
+                    </li>
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">Previous</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link">&laquo;&laquo;</span>
+                    </li>
+                    <li class="page-item disabled">
+                        <span class="page-link">Previous</span>
+                    </li>
+                    {% endif %}
+
+                    <li class="page-item active">
+                        <span class="page-link">Page {{ page_obj.number }}</span>
+                    </li>
+
+                    {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?page={{ page_obj.next_page_number }}{% for key, value in request.GET.items %}{% if key != 'page' %}&{{ key }}={{ value }}{% endif %}{% endfor %}">Next</a>
+                    </li>
+                    {% else %}
+                    <li class="page-item disabled">
+                        <span class="page-link">Next</span>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Activity Details Modal -->
+<div class="modal fade" id="activityDetailsModal" tabindex="-1" aria-labelledby="activityDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="activityDetailsModalLabel">Activity Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="modalContent">
+                <div class="d-flex justify-content-center align-items-center" style="min-height: 150px;">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize modal
+let activityModal;
+
+document.addEventListener('DOMContentLoaded', function() {
+    activityModal = new bootstrap.Modal(document.getElementById('activityDetailsModal'));
+});
+
+async function showActivityDetails(batchId) {
+    const modalContent = document.getElementById('modalContent');
+    const modalTitle = document.getElementById('activityDetailsModalLabel');
+    
+    // Show loading state
+    modalContent.innerHTML = `
+        <div class="d-flex justify-content-center align-items-center" style="min-height: 150px;">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>`;
+    modalTitle.textContent = 'Activity Details';
+    activityModal.show();
+
+    try {
+        const response = await fetch(`/activity/${batchId}/details/`, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+
+        if (!response.ok) {
+            throw new Error(`Request failed with status ${response.status}`);
+        }
+
+        const activity = await response.json();
+        modalTitle.textContent = `Details for ${activity.title || 'Activity'}`;
+        modalContent.innerHTML = formatActivityDetails(activity);
+    } catch (error) {
+        console.error('Error loading activity details:', error);
+        modalContent.innerHTML = '<div class="alert alert-danger mb-0">Error: Activity details not found</div>';
+        return;
+    }
+}
+
+// --- Helper Functions for Formatting ---
+
+// Safely render JSON data
+const renderJson = (data, title = 'Raw Data') => {
+    if (!data || (typeof data === 'object' && Object.keys(data).length === 0)) {
+        return '<p class="text-muted fst-italic small mb-0">N/A</p>';
+    }
+    try {
+        const jsonData = JSON.stringify(data, null, 2);
+        return `
+            <details class="mb-2">
+                <summary class="text-muted small" style="cursor: pointer;">${title}</summary>
+                <pre class="p-2 rounded small mt-1" style="background-color: var(--card-bg); border: 1px solid var(--card-border);"><code>${jsonData}</code></pre>
+            </details>`;
+    } catch (e) {
+        console.error("Error formatting JSON:", e);
+        return '<p class="text-danger small">Error displaying data</p>';
+    }
+};
+
+// Format key-value pairs nicely
+const formatKeyValue = (obj) => {
+    if (!obj || typeof obj !== 'object' || Object.keys(obj).length === 0) {
+        return '<p class="text-muted fst-italic small mb-0">N/A</p>';
+    }
+    let html = '<ul class="list-unstyled small">';
+    for (const [key, value] of Object.entries(obj)) {
+        html += `<li><strong>${key.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}:</strong> ${value}</li>`;
+    }
+    html += '</ul>';
+    return html;
+};
+
+// Template for displaying errors
+const errorTemplate = (activity) => {
+    return `
+        <div class="alert alert-danger mb-3">
+            <h6 class="alert-heading"><i class="fas fa-exclamation-triangle me-2"></i>Error</h6>
+            <p class="mb-1"><strong>Message:</strong> ${activity.error_message || 'No error message available'}</p>
+            ${renderJson(activity.error_details || {}, 'Error Details')}
+        </div>`;
+};
+
+// Template for 'Refresh' activity
+const refreshActivityTemplate = (activity) => {
+    const details = activity.details || {};
+    const result = activity.result || {};
+    return `
+        <h6 class="text-info"><i class="fas fa-sync-alt me-2"></i>Refresh Details</h6>
+        <p class="small"><strong>Total Channels Processed:</strong> ${result.channels_processed || 'N/A'}</p>
+        <p class="small"><strong>Successfully Updated:</strong> ${result.success_count || 'N/A'}</p>
+        <p class="small"><strong>Failed Updates:</strong> ${result.error_count || 'N/A'}</p>
+        ${result.relevance_error_count ? `<p class="small"><strong>Relevance Update Errors:</strong> ${result.relevance_error_count}</p>` : ''}
+        ${result.failed_channel_ids && result.failed_channel_ids.length > 0 ?
+            renderJson(result.failed_channel_ids, 'Failed Channel IDs') : ''}
+        ${details.channel_ids && details.channel_ids.length > 0 ?
+            renderJson(details.channel_ids, 'Target Channel IDs') : ''}
+    `;
+};
+
+// Template for 'Search' activity
+const searchActivityTemplate = (activity) => {
+    const details = activity.details || {};
+    const result = activity.result || {};
+    return `
+        <h6 class="text-primary"><i class="fas fa-search me-2"></i>Search Details</h6>
+        <div class="mb-2">
+            <p class="small mb-1"><strong>Parameters:</strong></p>
+            ${formatKeyValue(details)}
+        </div>
+        ${activity.status === 'completed' ? `
+        <hr class="my-2">
+        <p class="small mb-1"><strong>Results:</strong></p>
+        <p class="small"><strong>Channels Found:</strong> ${result.channels_found || 'N/A'}</p>
+        <p class="small"><strong>New Channels Added:</strong> ${result.new_channels_added || 'N/A'}</p>
+        <p class="small"><strong>Existing Channels Updated:</strong> ${result.existing_channels_updated || 'N/A'}</p>
+        ` : ''}
+    `;
+};
+
+// Template for 'Upload' activity
+const uploadActivityTemplate = (activity) => {
+    const details = activity.details || {};
+    const result = activity.result || {};
+    return `
+        <h6 class="text-success"><i class="fas fa-upload me-2"></i>Upload Details</h6>
+        <p class="small"><strong>Filename:</strong> ${details.filename || 'N/A'}</p>
+        <p class="small"><strong>Total Items Processed:</strong> ${result.total_processed || details.total_items || 'N/A'}</p>
+        <p class="small"><strong>Successfully Added/Updated:</strong> ${result.successful_items || 'N/A'}</p>
+        <p class="small"><strong>Failed Items:</strong> ${result.failed_items || 'N/A'}</p>
+        ${result.errors && result.errors.length > 0 ?
+            renderJson(result.errors, 'Upload Errors') : ''}
+    `;
+};
+
+// Default template for other activity types
+const defaultActivityTemplate = (activity) => {
+    return `
+        <h6 class="text-secondary"><i class="fas fa-info-circle me-2"></i>Activity Details</h6>
+        <p class="small mb-1"><strong>Parameters:</strong></p>
+        ${renderJson(activity.details || {}, 'Parameters')}
+        ${activity.status === 'completed' && activity.result ? `
+        <hr class="my-2">
+        <p class="small mb-1"><strong>Results:</strong></p>
+        ${renderJson(activity.result, 'Results')}
+        ` : ''}
+    `;
+};
+
+// --- Main Formatting Function ---
+
+function formatActivityDetails(activity) {
+    let content = '<div class="activity-details">';
+    const activityType = (activity.activity_type || '').toLowerCase();
+
+    // Display error if present
+    if (activity.status === 'failed' || activity.error_message) {
+        content += errorTemplate(activity);
+    }
+
+    // Display type-specific content
+    switch(activityType) {
+        case 'refresh':
+            content += refreshActivityTemplate(activity);
+            break;
+        case 'search':
+            content += searchActivityTemplate(activity);
+            break;
+        case 'upload':
+            content += uploadActivityTemplate(activity);
+            break;
+        default:
+            // Handle potential variations like 'Keyword Search' or 'Channel Refresh'
+            if (activityType.includes('refresh')) {
+                 content += refreshActivityTemplate(activity);
+            } else if (activityType.includes('search')) {
+                 content += searchActivityTemplate(activity);
+            } else if (activityType.includes('upload')) {
+                 content += uploadActivityTemplate(activity);
+            } else {
+                content += defaultActivityTemplate(activity); // Fallback for unknown types
+            }
+    }
+
+    content += '</div>'; // Close activity-details
+    return content;
+}
+</script>
+{% endblock %}
